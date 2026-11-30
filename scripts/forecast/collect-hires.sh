@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# launchd wrapper for collect-hires.mjs (weekly; plist: de.6bm.pegel-hires).
+# Weekly wrapper for collect-hires.mjs, run by a systemd user timer on the home
+# server since 2026-11-30 (before that the Mac launchd plist de.6bm.pegel-hires).
 #
 # Two steps: collect into tmp-forecast/hires/ (the loader's source), then mirror
 # that directory into the `hires` data branch on GitHub, so sixteen weeks of
@@ -38,14 +39,19 @@ report() { # <ok|partial|failed> <message>
 
 # the local clone of the data branch: created on first use, seeded as an orphan
 # when the branch does not exist on GitHub yet
+#
+# Every step here and in sink_push carries its own `|| return 1`: sink_push runs
+# inside an `if`, where bash ignores set -e for the whole function body. Without
+# them a refused push still printed `sink: pushed` and the run reported ok
+# (2026-11-30, the pre-push stage gate on the home server).
 sink_prepare() {
   if [ ! -d "$SINK/.git" ]; then
     if git ls-remote --exit-code --heads "$SINK_URL" "$SINK_BRANCH" >/dev/null 2>&1; then
-      git clone --quiet --origin github --branch "$SINK_BRANCH" --single-branch "$SINK_URL" "$SINK"
+      git clone --quiet --origin github --branch "$SINK_BRANCH" --single-branch "$SINK_URL" "$SINK" || return 1
     else
-      git init --quiet -b "$SINK_BRANCH" "$SINK"
-      git -C "$SINK" remote add github "$SINK_URL"
-      cat > "$SINK/README.md" <<'EOF'
+      git init --quiet -b "$SINK_BRANCH" "$SINK" || return 1
+      git -C "$SINK" remote add github "$SINK_URL" || return 1
+      cat > "$SINK/README.md" <<'EOF' || return 1
 # hires — 15-minute gauge readings for the short-horizon forecast gate
 
 Data branch, written weekly by `scripts/forecast/collect-hires.sh` on one
@@ -60,25 +66,25 @@ timestamp; sentinels outside the plausibility bounds are dropped on arrival.
 Nothing is thinned or deleted. CUXHAVEN publishes at 1-minute resolution.
 EOF
     fi
-    git -C "$SINK" config credential.https://github.com.helper '!gh auth git-credential'
+    git -C "$SINK" config credential.https://github.com.helper '!gh auth git-credential' || return 1
   fi
   if git -C "$SINK" rev-parse --verify --quiet "refs/remotes/github/$SINK_BRANCH" >/dev/null; then
-    git -C "$SINK" fetch --quiet github "$SINK_BRANCH"
-    git -C "$SINK" reset --quiet --hard "github/$SINK_BRANCH"
+    git -C "$SINK" fetch --quiet github "$SINK_BRANCH" || return 1
+    git -C "$SINK" reset --quiet --hard "github/$SINK_BRANCH" || return 1
   fi
 }
 
 sink_push() {
-  sink_prepare
-  mkdir -p "$SINK/hires"
-  rsync -a --exclude '.DS_Store' "$DATA/" "$SINK/hires/"
-  git -C "$SINK" add -A
+  sink_prepare || return 1
+  mkdir -p "$SINK/hires" || return 1
+  rsync -a --exclude '.DS_Store' "$DATA/" "$SINK/hires/" || return 1
+  git -C "$SINK" add -A || return 1
   if git -C "$SINK" diff --cached --quiet; then
     printf 'sink: nothing new on %s\n' "$SINK_BRANCH"
     return 0
   fi
-  git -C "$SINK" commit --quiet -m "hires: collect $(date -u +%Y-%m-%d)"
-  git -C "$SINK" push --quiet github "HEAD:$SINK_BRANCH"
+  git -C "$SINK" commit --quiet -m "hires: collect $(date -u +%Y-%m-%d)" || return 1
+  git -C "$SINK" push --quiet github "HEAD:$SINK_BRANCH" || return 1
   printf 'sink: pushed %s\n' "$(git -C "$SINK" rev-parse --short HEAD)"
 }
 

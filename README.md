@@ -435,7 +435,7 @@ every job that writes a deployed branch dispatches the deploy explicitly.
 | Branch | Holds | Written by | Deployed |
 |---|---|---|---|
 | `archive` | daily min/max per WSV and RWS gauge since 2000 (`archive/<uuid>/closed.json` + `current.json`), the daily snapshots for the rising board (`archive/snapshots/YYYY-MM.json`), the river totals (`archive/totals/`) | `archive-update` weekly, `snapshot-update` twice daily | mounted as `/archive/` |
-| `hires` | 15-minute readings of eight gauges for the short-horizon forecast gate | `scripts/forecast/collect-hires.sh`, weekly from one machine (launchd) | no |
+| `hires` | 15-minute readings of eight gauges for the short-horizon forecast gate | `scripts/forecast/collect-hires.sh`, weekly from one machine (systemd user timer) | no |
 | `nrw` | LANUK NRW daily level, alert stages, topology | `nrw-update` daily | mounted as `/nrw/` |
 | `nrw-hires` | LANUK 15-minute gauges, hourly rain and water temperature, the raw seed of 2026-09-04 | `nrw-update` daily | no |
 

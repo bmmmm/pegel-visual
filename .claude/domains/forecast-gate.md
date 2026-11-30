@@ -191,11 +191,13 @@ own script tree, needed when working on it and not before. Moved verbatim.
   panel's browser gate (`gate-check.mjs` does not know it): it measures the PAINT,
   because `.meter.neg` was set on three negative bars and defined nowhere, and no
   assertion on markup could see it.
-- **`collect-hires.mjs` is the only source of 15-minute data.** Weekly via the
+- **`collect-hires.mjs` is the only source of 15-minute data.** Weekly via a
+  systemd user timer on the home server since 2026-11-30, before that the Mac
   LaunchAgent `de.6bm.pegel-hires` (wrapper `collect-hires.sh`, one outcome line
-  per run in the launchd log; no dead-man signal since wallii's retirement on
-  2026-10-28), into
-  `tmp-forecast/hires/<uuid>/<YYYY-MM>.json` on this Mac and from there into the
+  per run in the unit's journal, a failed run opens a Forgejo issue; no dead-man
+  signal since wallii's retirement on 2026-10-28), into
+  `tmp-forecast/hires/<uuid>/<YYYY-MM>.json` of that machine's clone and from
+  there into the
   GitHub-only, protected `hires` data branch (clone under
   `tmp-forecast/hires-branch/`, fast-forward only, never `origin`) — the
   short-horizon gate stays PROVISIONAL until ~16 weeks have accumulated. Month
@@ -203,5 +205,8 @@ own script tree, needed when working on it and not before. Moved verbatim.
   server clamps `P35D` to ~31 days; merges are idempotent by timestamp. A run
   that fails every fetch reports the disk as unchanged, not as empty, and the
   wrapper probes the API (HEAD) for ~10 min before it posts `failed` and logs
-  the wait — `RunAtLoad` fires at login, on 2026-09-05 into a network 18 h
-  without DNS.
+  the wait — `RunAtLoad` fired at login, on 2026-09-05 into a network 18 h
+  without DNS. **On this Mac `tmp-forecast/hires/`, the loader's default
+  (`backtest.py --hires`), no longer grows:** before working on the forecast,
+  pull the branch: `git -C tmp-forecast/hires-branch pull --ff-only github hires`,
+  then `rsync -a tmp-forecast/hires-branch/hires/ tmp-forecast/hires/`.
