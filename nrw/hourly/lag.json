@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "generated": "2026-12-12",
+ "generated": "2026-12-13",
  "ruleVersion": 2,
  "lagRuleVersion": 1,
  "rule": {
@@ -29,12 +29,12 @@
   "rainHourMm": 0.1
  },
  "window": {
-  "from": "2026-10-10T09:00Z",
-  "to": "2026-12-12T08:00Z",
+  "from": "2026-10-11T07:00Z",
+  "to": "2026-12-13T06:00Z",
   "hours": 1512
  },
  "inputs": {
-  "sha256": "657d48d7a59da73bba42673d519f7cf08afdf05b2de6942335aeb8c7f2a9bc51",
+  "sha256": "b9e3f098fda91c37d4c2665b8b724733c371595dd4da8cc6592c2d5736564ba2",
   "files": 3374
  },
  "counts": {
@@ -44,8 +44,8 @@
   "attempted": 251,
   "withPeak": 251,
   "noPeak": 0,
-  "weak": 33,
-  "notSignificant": 2,
+  "weak": 35,
+  "notSignificant": 0,
   "published": 216,
   "noPeakWhy": {
    "wetHours": 0,
