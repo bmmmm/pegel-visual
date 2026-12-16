@@ -29,12 +29,12 @@
   "rainHourMm": 0.1
  },
  "window": {
-  "from": "2026-10-14T07:00Z",
-  "to": "2026-12-16T06:00Z",
+  "from": "2026-10-14T23:00Z",
+  "to": "2026-12-16T22:00Z",
   "hours": 1512
  },
  "inputs": {
-  "sha256": "673c28a51e3a482d275f88a36ce98673c4848a5709d8ac9ff78d8ed9b9b46e78",
+  "sha256": "cf426826849a90321db83edebe44344ea3b5aa4dc8d809cb5eb7f9b6f8600990",
   "files": 3374
  },
  "counts": {
@@ -42,14 +42,14 @@
   "notInHires": 22,
   "noDailySet": 0,
   "attempted": 251,
-  "withPeak": 251,
-  "noPeak": 0,
-  "weak": 36,
+  "withPeak": 250,
+  "noPeak": 1,
+  "weak": 35,
   "notSignificant": 0,
   "published": 215,
   "noPeakWhy": {
    "wetHours": 0,
-   "pairs": 0,
+   "pairs": 1,
    "noPositiveLag": 0,
    "noPair": 0
   },
