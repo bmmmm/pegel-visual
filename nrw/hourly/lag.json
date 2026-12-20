@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "generated": "2026-12-19",
+ "generated": "2026-12-20",
  "ruleVersion": 2,
  "lagRuleVersion": 1,
  "rule": {
@@ -29,12 +29,12 @@
   "rainHourMm": 0.1
  },
  "window": {
-  "from": "2026-10-17T19:00Z",
-  "to": "2026-12-19T18:00Z",
+  "from": "2026-10-18T19:00Z",
+  "to": "2026-12-20T18:00Z",
   "hours": 1512
  },
  "inputs": {
-  "sha256": "a241161a35810930db1bd5a36a1c9b4e21c32b391fa74b45dfbbc1a0c5b370d1",
+  "sha256": "6c0b153a73c35884457dd4d89d591318eb9db28585c1a31efb822cfc1dd8e150",
   "files": 3374
  },
  "counts": {
