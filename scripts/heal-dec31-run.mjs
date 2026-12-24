@@ -27,9 +27,13 @@
 // too — so the live check refuses while any of the three workflows is waiting.
 //
 // Success looks like: BONN (593647aa-…) 2025 Dec 31 reads [168,172] instead of
-// [172,172], and a dry run over the healed branch selects only the ~59 years
+// [172,172], and a dry run over the healed branch selects only the ~445 years
 // whose Dec 31 really was flat (they stay selected forever; see heal-dec31.mjs)
 // — `full` passes at <= MAX_LEFT, measured before the heal: 2143.
+//
+// Done on 2026-12-24: 1698 years healed in 39 min, 445 left. That is the rate of
+// quiet days (3.3 % of all Dec 31; Dec 28..30 read 2.6-2.9 %), and 36 of 36
+// sampled ones held a full day of raw readings with a single value.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,7 +45,7 @@ const WORKFLOW = 'archive-heal.yml';
 const GROUP = ['archive-heal.yml', 'snapshot-update.yml', 'archive-update.yml'];
 const BONN = '593647aa-9fea-43ec-a7d6-6476a76ae868';
 const BONN_HEALED = [168, 172]; // live probe 2026-09-24 on a scratch copy
-const MAX_LEFT = 100; // ~59 genuinely flat Dec 31 stay selected, plus margin
+const MAX_LEFT = 500; // the 445 genuinely flat Dec 31 stay selected, plus margin
 const BUSY = ['in_progress', 'queued', 'pending', 'requested', 'waiting'];
 
 // Tue..Sun (UTC), start in [05:30, 13:30]. Returns null when allowed, else why not.

@@ -60,14 +60,14 @@ test('parseSelected reads the dry-run year count, null when absent', () => {
 });
 
 // a budget-stopped full run heals BONN early and exits 0 — BONN alone must not pass it
-test('passed: probe needs BONN, full needs BONN and the branch down to <= 100', () => {
+test('passed: probe needs BONN, full needs BONN and the branch down to <= 500', () => {
   assert.equal(passed('probe', true, 2100), true);
-  assert.equal(passed('probe', false, 59), false);
-  assert.equal(passed('full', true, 59), true);
-  assert.equal(passed('full', true, 100), true);
-  assert.equal(passed('full', true, 101), false);
+  assert.equal(passed('probe', false, 445), false);
+  assert.equal(passed('full', true, 445), true);
+  assert.equal(passed('full', true, 500), true);
+  assert.equal(passed('full', true, 501), false);
   assert.equal(passed('full', true, null), false);
-  assert.equal(passed('full', false, 59), false);
+  assert.equal(passed('full', false, 445), false);
 });
 
 test('pickRun: the first workflow_dispatch run at/after the dispatch, never an older one', () => {

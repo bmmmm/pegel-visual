@@ -27,11 +27,11 @@
 // nothing. Resumable by construction: a healed year no longer matches, so a
 // re-run (or a run stopped by --budget-minutes) continues where it left off,
 // and an already-good year is never requested, let alone rewritten. The one
-// exception: a year whose Dec 31 really WAS flat (~59 of the 2143 sit in a
-// mostly flat December) stays selected and is asked again on every re-run —
-// a few dozen wasted requests, not a loop. Stations
-// written by a sibling adapter (meta.source, e.g. Rijkswaterstaat) are skipped:
-// their uuid means nothing to the WSV endpoint.
+// exception: a year whose Dec 31 really WAS flat (445 of the 2143, measured after
+// the full run of 2026-12-24) stays selected and is asked again on every re-run —
+// about ten minutes of wasted requests, not a loop. Stations written by a sibling
+// adapter (meta.source, e.g. Rijkswaterstaat) are skipped: their uuid means
+// nothing to the WSV endpoint.
 //
 // Usage:
 //   node scripts/heal-dec31.mjs --out archive-branch/archive --dry-run   # count, no network
