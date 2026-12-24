@@ -1,6 +1,6 @@
 # nrw — LANUK NRW gauges, rain and water temperature (daily level)
 
-Data branch, written daily by `.github/workflows/nrw-update.yml` with
+Data branch, written daily by `scripts/nrw-update.sh` with
 `scripts/fetch-nrw-archive.mjs`, mounted by `pages.yml` under `/nrw/`.
 GitHub-only like `archive`; only ever fast-forwarded. Its sibling
 `nrw-hires` holds the raw seed and the 15-minute / hourly series and is
