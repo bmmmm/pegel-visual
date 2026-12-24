@@ -37,6 +37,14 @@ report() { # <ok|partial|failed> <message>
   printf 'collect-hires.sh: %s: %s\n' "$1" "$2" >&2
 }
 
+# One writer. The mirror copies whole month shards, so a run on the Mac, whose
+# shards stopped growing on 2026-11-30, would put shorter files over the
+# server's. The Mac reads the branch instead (.claude/domains/forecast-gate.md).
+if [ "$(uname -s)" = Darwin ]; then
+  report failed "the home server is the only writer of ${SINK_BRANCH}; on the Mac pull the branch instead, nothing touched"
+  exit 1
+fi
+
 # the local clone of the data branch, created on first use. A branch that cannot
 # be cloned fails the mirror: until 2026-12-24 a failing ls-remote read as "no
 # such branch" and started an orphan here, so one GitHub hiccup at that moment

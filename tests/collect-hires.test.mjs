@@ -145,6 +145,16 @@ test('main: a run that succeeds counts the disk too, without calling it unchange
   assert.equal(lines.at(-1), 'done · 1 stations · 15 points on disk · 0 failed');
 });
 
+// A temp HOME for the wrapper. Its ~/.local/bin comes first on the wrapper's own
+// PATH, so the `uname` in it decides which machine the wrapper believes it is on
+// (it refuses on a Mac, and this suite runs on one too).
+const wrapperHome = (os = 'Linux') => {
+  const home = mkdtempSync(join(tmpdir(), 'hires-home-'));
+  mkdirSync(join(home, '.local/bin'), { recursive: true });
+  writeFileSync(join(home, '.local/bin/uname'), `#!/bin/sh\necho ${os}\n`, { mode: 0o755 });
+  return home;
+};
+
 // The wrapper waits for the network before it lets node run. The rig: an
 // unreachable probe host, a one-second budget, HOME moved so the wrapper's own
 // PATH prefix (~/.local/bin) finds nothing, and a wallii shim in front that
@@ -156,7 +166,7 @@ test('wrapper: a dead network is waited for and reported as a skip, before node 
   const script = fileURLToPath(new URL('../scripts/forecast/collect-hires.sh', import.meta.url));
   const r = spawnSync('bash', [script], {
     encoding: 'utf8', timeout: 60000,
-    env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'hires-home-')), PATH: `${shim}:${process.env.PATH}`,
+    env: { ...process.env, HOME: wrapperHome(), PATH: `${shim}:${process.env.PATH}`,
       NET_PROBE_URL: 'https://nonexistent.invalid/', NET_WAIT_MAX: '1', NET_WAIT_STEP: '1' },
   });
   assert.equal(r.status, 1, `exit 1, got ${r.status}; stderr: ${r.stderr}`);
@@ -172,9 +182,9 @@ test('wrapper: a dead network is waited for and reported as a skip, before node 
 // a stub collector module, a file:// probe, and a local bare repo as the data
 // branch. git and rsync are the real ones; no user or system git config, so no
 // user hooks either.
-function wrapperRig() {
+function wrapperRig(os) {
   const root = mkdtempSync(join(tmpdir(), 'hires-wrap-'));
-  const env = { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'hires-home-')), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+  const env = { ...process.env, HOME: wrapperHome(os), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.invalid',
     GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.invalid' };
   const git = (...args) => {
@@ -247,4 +257,17 @@ test('wrapper: a first clone that fails is partial and leaves nothing behind, so
   const third = run();
   assert.equal(third.status, 0, third.stderr);
   assert.match(third.stderr, /sink: nothing new on hires/);
+});
+
+// The Mac handed the job over on 2026-11-30 and still has the script, the shards
+// and a clone of the branch. A run there would push its shorter shards.
+test('wrapper: on a Mac it refuses before it collects or touches the branch', () => {
+  const { run, sink, head } = wrapperRig('Darwin');
+  const before = head();
+  const r = run();
+  assert.equal(r.status, 1, `exit 1, got ${r.status}; stdout: ${r.stdout}`);
+  assert.match(r.stderr, /collect-hires\.sh: failed: the home server is the only writer of hires/);
+  assert.doesNotMatch(r.stdout, /collect-hires start/, 'node never ran');
+  assert.ok(!existsSync(sink), 'no clone of the branch');
+  assert.equal(head(), before, 'the data branch did not move');
 });

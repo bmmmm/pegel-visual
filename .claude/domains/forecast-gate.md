@@ -208,4 +208,5 @@ own script tree, needed when working on it and not before. Moved verbatim.
   login on the Mac, 18 h without DNS. **On the Mac `tmp-forecast/hires/`, the
   loader's default (`backtest.py --hires`), no longer grows:** before working on the forecast,
   pull the branch: `git -C tmp-forecast/hires-branch pull --ff-only github hires`,
-  then `rsync -a tmp-forecast/hires-branch/hires/ tmp-forecast/hires/`.
+  then `rsync -a tmp-forecast/hires-branch/hires/ tmp-forecast/hires/`. The
+  wrapper refuses to run there: the server is the only writer of the branch.
