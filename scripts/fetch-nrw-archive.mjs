@@ -1187,7 +1187,7 @@ export function buildManifest({ out, registry, topo, basinOf, coverage, exportAt
 
 const README = `# nrw — LANUK NRW gauges, rain and water temperature (daily level)
 
-Data branch, written daily by \`.github/workflows/nrw-update.yml\` with
+Data branch, written daily by \`scripts/nrw-update.sh\` with
 \`scripts/fetch-nrw-archive.mjs\`, mounted by \`pages.yml\` under \`/nrw/\`.
 GitHub-only like \`archive\`; only ever fast-forwarded. Its sibling
 \`nrw-hires\` holds the raw seed and the 15-minute / hourly series and is
@@ -1554,7 +1554,8 @@ async function main() {
     if (maxMonths > 0 && outHires) console.log(`pruned ${pruneMonths(outHires, maxMonths, now)} month shard(s)`);
   }
   // a green run that skipped a fine series has to say so somewhere a person
-  // reads: nrw-update.yml turns this output into a data-freshness comment
+  // reads: data-freshness.yml turns the run log's entry into a comment, and
+  // nrw-update.yml, the manual fallback, this output
   const degraded = r.summary.degraded || [];
   if (degraded.length && process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `degraded=${degraded.map(n => n.replace(/[^\w.-]/g, '_')).join(',')}\n`);

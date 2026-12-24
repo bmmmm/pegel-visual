@@ -1,7 +1,8 @@
 # LANUK NRW — the second gauge source (Erft, Sieg, and the rest of NRW)
 
 Read this before touching `scripts/fetch-nrw-archive.mjs`,
-`scripts/check-nrw-consistency.mjs`, `.github/workflows/nrw-update.yml`, the
+`scripts/check-nrw-consistency.mjs`, `scripts/nrw-update.sh`,
+`.github/workflows/nrw-update.yml`, the
 `nrw`/`nrw-hires` branches, or the LANUK seam in `index.html`
 (`isLanukId`/`seriesBase`/`loadLanukStation`, and since 2026-09-10
 `alertStage`/`msMark` and the net view's `loadNet`/`netViewModel`/`renderNet`).
@@ -699,7 +700,8 @@ not write, and pointed at the mirror it removed gauges/, rain/ and topology.json
 
 ## Architecture in one breath
 
-Daily GitHub Actions (`nrw-update.yml`, 17:41 UTC, own concurrency group) →
+Daily systemd user timer on the home server (`scripts/nrw-update.sh`, 17:41
+UTC; `nrw-update.yml` is the manual fallback with the same steps) →
 `scripts/fetch-nrw-archive.mjs` → two GitHub-only orphan branches: **`nrw`**
 (daily level, ~3.4 MB/year, mounted by `pages.yml` under `/nrw/`) and
 **`nrw-hires`** (15-minute / hourly, ~75 MB/year, **never mounted**; also
@@ -714,7 +716,18 @@ runs before the push;
 different rain day boundary, and a derived minimum would put R6 at risk for
 the whole WSV fleet.
 
-After a successful gate and both pushes, `report-nrw-fine-status.mjs` reports
+**The source answers Europe only since 2026-12-23, so nothing on GitHub's hosted
+runners can fetch it.** It looks like an outage and is not one: the connect
+times out (`UND_ERR_CONNECT_TIMEOUT`, `source-unreachable`), exactly as in the
+real worldwide outage of 2026-10-21/22. Tell the two apart by asking from
+several countries (`https://check-host.net/check-tcp?host=hochwasserportal.nrw:443`):
+on 2026-12-24 every European node but none in the US, Asia or South America
+connected, and the home server, inside the region, got HTTP 200 in 0.1 s. Whether the operator
+means to keep it is unknown; the mirror runs from inside the region either way.
+Do not answer it with retries.
+
+`data-freshness.yml` reads the newest entry of the pushed `nrw/runs.json` and
+hands it to `report-nrw-fine-status.mjs`, which reports
 only changes in the missing fine-series tables: a warning, changed scope,
 then one recovery. It reads the shared issue's own bot reports (including
 legacy warnings) as durable state; unchanged runs stay quiet. It never closes

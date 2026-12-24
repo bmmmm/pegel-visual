@@ -26,7 +26,7 @@
 //   nrw/precip/basins/<b>/…        the same two files per basin (overview rows)
 //   nrw/precip/overview.json       the last 90 rain days per basin, for the ?rain plate
 //
-// Usage (CI runs it between "Collect" and the consistency gate in nrw-update.yml):
+// Usage (nrw-update.sh runs it between the collector and the consistency gate):
 //   node scripts/build-nrw-precip.mjs --tree nrw-branch/nrw
 //   node scripts/build-nrw-precip.mjs --tree nrw --check     # recompute, write nothing,
 //                                                            # exit 1 listing what differs

@@ -11,7 +11,8 @@ name: data-freshness
 # healthy while the pages dispatch never happened, and nothing else notices a
 # repaired branch that never reached the site —, (c) the archive refresh's
 # own heartbeat (manifest.json age, 10 d), its separate full monthly pass
-# checkpoint, and (d) the LANUK NRW mirror's `nrw` branch (daily; 30 h).
+# checkpoint, and (d) the LANUK NRW mirror's `nrw` branch (daily; 30 h), which
+# the home server writes — for that one this is the only check outside it.
 # Findings have stable IDs: only a changed set or recovery opens/comments
 # on the shared data-freshness issue; increasing ages alone stay quiet. It never
 # closes issues itself — closing the loop once the pipeline has caught up is
@@ -45,3 +46,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/check-data-freshness.mjs
+      - name: Report a change in the LANUK fine series
+        # The mirror itself runs on the home server (scripts/nrw-update.sh) and
+        # pushes only after its gate, so the newest entry of the pushed run log
+        # says which fine tables the last good run had to skip. The report's
+        # state is this bot's own comments, hence from here and not from there.
+        # Independent of the step above: a failure there must not hide this.
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/nrw/runs.json?ref=nrw" \
+            -H 'Accept: application/vnd.github.raw+json' > runs.json
+          DEGRADED=$(jq -er '.runs | last | select(.day) | (.degraded // []) | join(",")' runs.json)
+          export DEGRADED
+          node scripts/report-nrw-fine-status.mjs

@@ -1,6 +1,15 @@
 name: nrw-update
 
-# Daily mirror of the LANUK NRW gauge, rain and water-temperature data
+# MANUAL FALLBACK since 2026-12-24. The daily run lives on the home server
+# (scripts/nrw-update.sh, a systemd user timer): the state's network answers
+# Europe only since 2026-12-23, GitHub's hosted runners time out on connect, and
+# the script's header has the measurement. If the source opens up again, or the
+# server is gone, dispatch this workflow; to make it the daily run again, put
+# the schedule back (cron '41 17 * * *') and stop the server's timer first, so
+# that one writer pushes. tests/nrw-update-sh.test.mjs holds the two recipes
+# together.
+#
+# Mirror of the LANUK NRW gauge, rain and water-temperature data
 # (hochwasserportal.nrw, dl-de/zero-2.0) into two GitHub-only orphan data
 # branches: `nrw` (daily level — what pages.yml mounts under /nrw/) and
 # `nrw-hires` (15-minute gauges, hourly rain and temperature — kept, never
@@ -14,11 +23,8 @@ name: nrw-update
 # red runs while the source was unreachable worldwide, caught up in full on
 # the 23rd). What is lost is the day that rolls out while the mirror is down:
 # the first one 63 days into an outage for the fine resolution, two years in
-# for the daily level. The cron is daily so the mirror never runs close to
-# that edge, and the retry/watchdog wiring of Actions (not a sleeping laptop)
-# carries it. 17:41 UTC is ~2 h after the
-# export's inner timestamps (14:10-15:45 UTC measured 2026-09-04) and clear of
-# snapshot-update (05:17/15:17) and archive-update (Mon 04:23).
+# for the daily level. The slot is daily so the mirror never runs close to
+# that edge, and data-freshness.yml watches the branch age from outside.
 #
 # The data branches are mounted as worktrees of this checkout (the pattern
 # pages.yml uses), so they push with the token actions/checkout persisted
@@ -36,8 +42,6 @@ name: nrw-update
 # group would have been the one cancelled. This job pushes to different
 # branches and shares nothing with them.
 on:
-  schedule:
-    - cron: '41 17 * * *'
   workflow_dispatch:
 
 permissions:

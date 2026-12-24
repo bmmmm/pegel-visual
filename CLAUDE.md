@@ -37,7 +37,7 @@ because they are the ones you break without knowing you are in that domain:
   at **both** edges: the newest point against the clock, not only the oldest
   against the window.
 
-## LANUK NRW (`scripts/fetch-nrw-archive.mjs`, `build-nrw-precip.mjs`, `build-nrw-hourly-lag.mjs`, `nrw-update.yml`, branches `nrw`/`nrw-hires`)
+## LANUK NRW (`scripts/fetch-nrw-archive.mjs`, `build-nrw-precip.mjs`, `build-nrw-hourly-lag.mjs`, `nrw-update.sh`, branches `nrw`/`nrw-hires`)
 
 Its own file: **`.claude/domains/lanuk-nrw.md`** — read it before touching the
 collector, the **rain-field product** (`nrw/precip/`, its **N8** gate, the
@@ -45,7 +45,9 @@ collector, the **rain-field product** (`nrw/precip/`, its **N8** gate, the
 class** (`nrw/hourly/lag.json`, gate **N9**, built 2026-09-08), the data
 branches or the LANUK seam in `index.html`. Six things to carry without opening
 it: the source has **no CORS and no live feed** (a daily export, ~24 h
-old, mirrored into two GitHub-only orphan branches); its window **rolls**, so a
+old, mirrored into two GitHub-only orphan branches) and **answers Europe only**
+since 2026-12-23, so the mirror runs on the home server, never on GitHub's
+runners; its window **rolls**, so a
 day is gone for good once it rolls out unmirrored (63 days for the fine
 resolution — a missed run is caught up by the next green one) and the merge policy is the inverse of the WSV
 extreme-union; **WeatherNext** was evaluated on 2026-09-04 and rejected on four

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Called only after a successful nrw-update, including both data pushes.
+// Speaks for a successful mirror run, both data pushes included: data-freshness.yml
+// calls it with the newest entry of the pushed run log, nrw-update.yml after its pushes.
 // The issue's own reports are the durable state: no daily reminder, no new
 // state file on a data branch, and a failed comment can be retried next run.
 import { pathToFileURL } from 'node:url';

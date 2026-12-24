@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Content-level consistency gate for the `nrw` data branch — the LANUK NRW
-// mirror written by scripts/fetch-nrw-archive.mjs — run by nrw-update.yml
+// mirror written by scripts/fetch-nrw-archive.mjs — run by nrw-update.sh
 // after the collector and before the push. A sibling of
 // check-archive-consistency.mjs, deliberately its own file: the `nrw` tree has
 // a rolling two-year source window instead of closed years since 2000, a 07:00

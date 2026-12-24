@@ -436,8 +436,8 @@ every job that writes a deployed branch dispatches the deploy explicitly.
 |---|---|---|---|
 | `archive` | daily min/max per WSV and RWS gauge since 2000 (`archive/<uuid>/closed.json` + `current.json`), the daily snapshots for the rising board (`archive/snapshots/YYYY-MM.json`), the river totals (`archive/totals/`) | `archive-update` weekly, `snapshot-update` twice daily | mounted as `/archive/` |
 | `hires` | 15-minute readings of eight gauges for the short-horizon forecast gate | `scripts/forecast/collect-hires.sh`, weekly from one machine (systemd user timer) | no |
-| `nrw` | LANUK NRW daily level, alert stages, topology | `nrw-update` daily | mounted as `/nrw/` |
-| `nrw-hires` | LANUK 15-minute gauges, hourly rain and water temperature, the raw seed of 2026-09-04 | `nrw-update` daily | no |
+| `nrw` | LANUK NRW daily level, alert stages, topology | `scripts/nrw-update.sh`, daily from the home server (systemd user timer) | mounted as `/nrw/` |
+| `nrw-hires` | LANUK 15-minute gauges, hourly rain and water temperature, the raw seed of 2026-09-04 | the same run | no |
 
 Every push to `archive` passes `scripts/check-archive-consistency.mjs`
 first — seven rules that can each go red: recency (R1), totals alive (R2),
@@ -546,6 +546,8 @@ reaches the real handlers.
 - `nrw-archive.test.mjs`, `nrw-consistency.test.mjs`, `nrw-precip.test.mjs` —
   the LANUK collector, its N1–N8 gate, and the areal-rain rule clause by clause
 - `river-totals.test.mjs` — the summed-stage build
+- `nrw-update-sh.test.mjs` — the daily LANUK run on the home server, against
+  local bare repos, and its agreement with the fallback workflow
 - `collect-hires.test.mjs` — the 15-minute collector and its wrapper
 - `gate-page.test.mjs` — the gate page's model and renderer against the
   committed reports, under the same legend gate as the app
@@ -563,8 +565,8 @@ the statistics, the clause logic on synthetic results, and the licence guard
 | `pages` | after a green `tests` run on `main` (`workflow_run`), or dispatched by a data job | copies the site without `scripts/`, `tests/`, `.github/`, `.claude/` and `CLAUDE.md`, stamps the commit into `index.html` and the deploy date into `sitemap.xml`, mounts `archive/` and `nrw/` from their branches, deploys to GitHub Pages |
 | `archive-update` | Mondays 04:23 UTC | WSV REST refresh; on the first Monday the ZIP heal of the running year and the gap sweep; RWS refresh; totals rebuild; consistency gate; push; deploy |
 | `snapshot-update` | daily 05:17 and 15:17 UTC | bulk capture of every gauge, totals append, gate without R6/R7, push, deploy — two slots because scheduler drift once pushed a run past midnight |
-| `nrw-update` | daily 17:41 UTC | LANUK mirror into `nrw` and `nrw-hires`, areal rain baked from the fresh mirror, N1–N8 gate, push, deploy |
-| `data-freshness` | daily 19:47 UTC | the watchdog over `archive` and `nrw`; reports into an issue |
+| `nrw-update` | by hand only | the fallback for `scripts/nrw-update.sh`, which runs daily at 17:41 UTC on the home server: LANUK mirror into `nrw` and `nrw-hires`, rain field and response class baked from the fresh mirror, N1–N9 gate, push, deploy. Off GitHub's schedule since 2026-12-24, because the source answers Europe only and the hosted runners time out |
+| `data-freshness` | daily 19:47 UTC | the watchdog over `archive` and `nrw`, including the LANUK fine series a run had to skip; reports into an issue |
 
 A push to `main` deploys only after a green `tests` run; a data job's
 dispatch deploys whatever `main` holds at that moment, unasked. The
