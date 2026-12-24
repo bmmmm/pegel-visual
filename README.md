@@ -454,7 +454,7 @@ Mondays retry a missing monthly pass. The watchdog reports changed problem
 sets and one recovery in the shared `data-freshness` issue; unchanged problems
 stay quiet. `hires` has no watchdog: its collector's wall
 heartbeat went with wallii (2026-10-28), so a missed weekly run shows only as
-a missing outcome line in the launchd log.
+a missing outcome line in the timer's journal.
 
 ## The forecast gate
 
@@ -546,6 +546,8 @@ reaches the real handlers.
 - `nrw-archive.test.mjs`, `nrw-consistency.test.mjs`, `nrw-precip.test.mjs` —
   the LANUK collector, its N1–N8 gate, and the areal-rain rule clause by clause
 - `river-totals.test.mjs` — the summed-stage build
+- `dispatch-pages.test.mjs` — the deploy dispatch after a data push, and its
+  second try when GitHub answers with an error
 - `nrw-update-sh.test.mjs` — the daily LANUK run on the home server, against
   local bare repos, and its agreement with the fallback workflow
 - `collect-hires.test.mjs` — the 15-minute collector and its wrapper

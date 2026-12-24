@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 # Weekly wrapper for collect-hires.mjs, run by a systemd user timer on the home
-# server since 2026-11-30 (before that the Mac launchd plist de.6bm.pegel-hires).
+# server since 2026-11-30 (before that by launchd on a Mac).
 #
 # Two steps: collect into tmp-forecast/hires/ (the loader's source), then mirror
 # that directory into the `hires` data branch on GitHub, so sixteen weeks of
-# 15-minute readings do not live on one laptop only. Like the `archive` branch
+# 15-minute readings do not live on one machine only. Like the `archive` branch
 # the mirror is GitHub-only (origin is the Forgejo CODE mirror and never carries
 # a data branch — a stale copy there is what enabled the 2026-08-23 force-push
 # reset) and protected against force-push and deletion; this job only ever
 # fast-forwards it. The mirror is a superset: nothing is deleted from the
 # branch when a local file goes missing (no --delete).
 #
-# The PATH export lives HERE, not in the plist: launchd hands an agent only
-# /usr/bin:/bin:/usr/sbin:/sbin, and a plist edit takes effect only when the
-# agent is reinstalled, while an export takes effect on the next run
-# (ops/reference/machine-conventions.md, three silent outages in one summer).
+# The PATH export lives HERE, not in the unit: a systemd user unit gets no login
+# PATH (launchd hands out even less), and a unit edit takes effect only when the
+# unit is reinstalled, while an export takes effect on the next run.
 #
 # Outcome line: every run ends with one `collect-hires.sh: <outcome>: ...` line
-# on stderr, the launchd log. Collected but not mirrored is `partial`, so a
-# broken push is visible without hiding that the data is safe on disk.
+# on stderr, which is the unit's journal. Collected but not mirrored is
+# `partial`, so a broken push is visible without hiding that the data is safe on
+# disk.
 set -euo pipefail
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$PATH"
 
@@ -26,7 +26,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO"
 DATA="$REPO/tmp-forecast/hires"
 SINK="$REPO/tmp-forecast/hires-branch"
-SINK_URL="https://github.com/bmmmm/pegel-visual.git"
+SINK_URL="${HIRES_SINK_URL:-https://github.com/bmmmm/pegel-visual.git}" # the override is for tests
 SINK_BRANCH=hires
 
 for tool in node git gh rsync curl; do
@@ -37,8 +37,11 @@ report() { # <ok|partial|failed> <message>
   printf 'collect-hires.sh: %s: %s\n' "$1" "$2" >&2
 }
 
-# the local clone of the data branch: created on first use, seeded as an orphan
-# when the branch does not exist on GitHub yet
+# the local clone of the data branch, created on first use. A branch that cannot
+# be cloned fails the mirror: until 2026-12-24 a failing ls-remote read as "no
+# such branch" and started an orphan here, so one GitHub hiccup at that moment
+# had every later push refused as not fast-forward. The branch exists and is
+# protected; whoever has to found it anew does that by hand.
 #
 # Every step here and in sink_push carries its own `|| return 1`: sink_push runs
 # inside an `if`, where bash ignores set -e for the whole function body. Without
@@ -46,32 +49,11 @@ report() { # <ok|partial|failed> <message>
 # (2026-11-30, the pre-push stage gate on the home server).
 sink_prepare() {
   if [ ! -d "$SINK/.git" ]; then
-    if git ls-remote --exit-code --heads "$SINK_URL" "$SINK_BRANCH" >/dev/null 2>&1; then
-      git clone --quiet --origin github --branch "$SINK_BRANCH" --single-branch "$SINK_URL" "$SINK" || return 1
-    else
-      git init --quiet -b "$SINK_BRANCH" "$SINK" || return 1
-      git -C "$SINK" remote add github "$SINK_URL" || return 1
-      cat > "$SINK/README.md" <<'EOF' || return 1
-# hires — 15-minute gauge readings for the short-horizon forecast gate
-
-Data branch, written weekly by `scripts/forecast/collect-hires.sh` on one
-machine, mirrored here so the collection survives that machine. GitHub-only,
-like `archive`; only ever fast-forwarded.
-
-Layout: `hires/<uuid>/<YYYY-MM>.json` — one UTC month of `[isoUtc, value]`
-pairs in the gauge's own unit (cm for the collected set), plus
-`hires/<uuid>/runs.json` with the run log. Source: PEGELONLINE REST
-`?start=P35D` (clamped to ~31 days by the server), merged idempotently by
-timestamp; sentinels outside the plausibility bounds are dropped on arrival.
-Nothing is thinned or deleted. CUXHAVEN publishes at 1-minute resolution.
-EOF
-    fi
-    git -C "$SINK" config credential.https://github.com.helper '!gh auth git-credential' || return 1
+    git clone --quiet --origin github --branch "$SINK_BRANCH" --single-branch \
+      -c credential.https://github.com.helper='!gh auth git-credential' "$SINK_URL" "$SINK" || return 1
   fi
-  if git -C "$SINK" rev-parse --verify --quiet "refs/remotes/github/$SINK_BRANCH" >/dev/null; then
-    git -C "$SINK" fetch --quiet github "$SINK_BRANCH" || return 1
-    git -C "$SINK" reset --quiet --hard "github/$SINK_BRANCH" || return 1
-  fi
+  git -C "$SINK" fetch --quiet github "$SINK_BRANCH" || return 1
+  git -C "$SINK" reset --quiet --hard "github/$SINK_BRANCH" || return 1
 }
 
 sink_push() {
@@ -88,12 +70,13 @@ sink_push() {
   printf 'sink: pushed %s\n' "$(git -C "$SINK" rev-parse --short HEAD)"
 }
 
-# RunAtLoad fires at login, often before the network is up: on 2026-09-05 the
-# FritzBox had been without DNS for 18 h and all eight stations failed within
-# one second. So wait for the API at the edge — not inside eight stations, and
-# not by retrying in Node. HEAD, not GET: the server ignores `limit=1`, and a
-# GET pulls the whole 260 KB station list, which a slow link fails inside the
-# timeout (review 2026-09-06). Ten minutes of sleeps, plus the probe timeouts.
+# A run can start before the network is up: the timer catches a missed slot up at
+# boot, and on 2026-09-05 (on the Mac, at login) the network had been without DNS
+# for 18 h and all eight stations failed within one second. So wait for the API
+# at the edge — not inside eight stations, and not by retrying in Node. HEAD, not
+# GET: the server ignores `limit=1`, and a GET pulls the whole 260 KB station
+# list, which a slow link fails inside the timeout (review 2026-09-06). Ten
+# minutes of sleeps, plus the probe timeouts.
 # The env overrides let tests/collect-hires.test.mjs drive the loop in seconds.
 NET_PROBE_URL="${NET_PROBE_URL:-https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations.json?limit=1}"
 NET_WAIT_MAX="${NET_WAIT_MAX:-600}"

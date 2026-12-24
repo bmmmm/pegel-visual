@@ -167,26 +167,23 @@ test('wrapper: a dead network is waited for and reported as a skip, before node 
   assert.ok(!existsSync(wall), 'wallii is never called');
 });
 
-// A refused push must end as `partial`, never `ok`: sink_push runs inside an
-// `if`, where bash ignores set -e, and on 2026-11-30 a push refused by a
-// pre-push gate still printed `sink: pushed` and `ok`. The rig: the wrapper
-// copied into a temp root (so REPO, DATA and SINK are all temp and the real
-// tmp-forecast/ is never touched), a stub collector module, a file:// probe,
-// and a sink cloned from a local bare repo whose pre-receive hook refuses
-// every push. git and rsync are the real ones; HOME is temp, so no user hooks.
-test('wrapper: a refused push to the data branch is reported as partial, never ok', () => {
+// The wrapper's mirror half. The rig: the wrapper copied into a temp root (so
+// REPO, DATA and SINK are all temp and the real tmp-forecast/ is never touched),
+// a stub collector module, a file:// probe, and a local bare repo as the data
+// branch. git and rsync are the real ones; no user or system git config, so no
+// user hooks either.
+function wrapperRig() {
   const root = mkdtempSync(join(tmpdir(), 'hires-wrap-'));
-  const gitEnv = { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'hires-home-')), GIT_CONFIG_NOSYSTEM: '1',
+  const env = { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'hires-home-')), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.invalid',
     GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.invalid' };
   const git = (...args) => {
-    const r = spawnSync('git', args, { encoding: 'utf8', env: gitEnv });
+    const r = spawnSync('git', args, { encoding: 'utf8', env });
     assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
     return r.stdout.trim();
   };
-  const script = fileURLToPath(new URL('../scripts/forecast/collect-hires.sh', import.meta.url));
   mkdirSync(join(root, 'scripts/forecast'), { recursive: true });
-  copyFileSync(script, join(root, 'scripts/forecast/collect-hires.sh'));
+  copyFileSync(fileURLToPath(new URL('../scripts/forecast/collect-hires.sh', import.meta.url)), join(root, 'scripts/forecast/collect-hires.sh'));
   writeFileSync(join(root, 'scripts/forecast/collect-hires.mjs'),
     "console.log('done · 1 stations · 1 points on disk · 0 failed');\n");
   writeFileSync(join(root, 'probe'), 'up\n');
@@ -201,20 +198,53 @@ test('wrapper: a refused push to the data branch is reported as partial, never o
   git('-C', seed, 'add', 'README.md');
   git('-C', seed, 'commit', '--quiet', '-m', 'seed');
   git('-C', seed, 'push', '--quiet', bare, 'hires');
-  const before = git('-C', bare, 'rev-parse', 'hires');
-  git('clone', '--quiet', '--origin', 'github', '--branch', 'hires', bare, join(root, 'tmp-forecast/hires-branch'));
-  writeFileSync(join(bare, 'hooks/pre-receive'), '#!/bin/sh\necho "refused by the test hook" >&2\nexit 1\n', { mode: 0o755 });
 
   const shim = mkdtempSync(join(tmpdir(), 'hires-shim-'));
   writeFileSync(join(shim, 'gh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 }); // only the tool check asks for gh
-  const r = spawnSync('bash', [join(root, 'scripts/forecast/collect-hires.sh')], {
+  const run = (sinkUrl = bare) => spawnSync('bash', [join(root, 'scripts/forecast/collect-hires.sh')], {
     encoding: 'utf8', timeout: 60000,
-    env: { ...gitEnv, PATH: `${process.env.PATH}:${shim}`, NET_PROBE_URL: `file://${join(root, 'probe')}` },
+    env: { ...env, PATH: `${process.env.PATH}:${shim}`, NET_PROBE_URL: `file://${join(root, 'probe')}`, HIRES_SINK_URL: sinkUrl },
   });
+  return { root, bare, git, run, sink: join(root, 'tmp-forecast/hires-branch'), head: () => git('-C', bare, 'rev-parse', 'hires') };
+}
+
+// A refused push must end as `partial`, never `ok`: sink_push runs inside an
+// `if`, where bash ignores set -e, and on 2026-11-30 a push refused by a
+// pre-push gate still printed `sink: pushed` and `ok`.
+test('wrapper: a refused push to the data branch is reported as partial, never ok', () => {
+  const { bare, git, run, sink, head } = wrapperRig();
+  const before = head();
+  git('clone', '--quiet', '--origin', 'github', '--branch', 'hires', bare, sink);
+  writeFileSync(join(bare, 'hooks/pre-receive'), '#!/bin/sh\necho "refused by the test hook" >&2\nexit 1\n', { mode: 0o755 });
+  const r = run();
   assert.equal(r.status, 1, `exit 1, got ${r.status}; stdout: ${r.stdout}; stderr: ${r.stderr}`);
   assert.match(r.stdout, /done · 1 stations/, 'the collector ran');
   assert.match(r.stderr, /refused by the test hook/, 'the run got as far as the push');
   assert.match(r.stderr, /collect-hires\.sh: partial: hires collected, mirror to hires failed: /);
   assert.doesNotMatch(`${r.stdout}${r.stderr}`, /sink: pushed|collect-hires\.sh: ok/);
-  assert.equal(git('-C', bare, 'rev-parse', 'hires'), before, 'the data branch did not move');
+  assert.equal(head(), before, 'the data branch did not move');
+});
+
+// Until 2026-12-24 any error while looking for the branch read as "there is no
+// such branch": the wrapper founded an orphan, and every later push from it was
+// refused as not fast-forward. So the second run is the point of this test.
+test('wrapper: a first clone that fails is partial and leaves nothing behind, so the next run recovers', () => {
+  const { root, bare, git, run, sink, head } = wrapperRig();
+  const before = head();
+  const r = run(join(root, 'unreachable.git'));
+  assert.equal(r.status, 1, `exit 1, got ${r.status}; stdout: ${r.stdout}; stderr: ${r.stderr}`);
+  assert.match(r.stderr, /collect-hires\.sh: partial: hires collected, mirror to hires failed: /);
+  assert.doesNotMatch(r.stderr, /cannot change to/, 'it stops at the clone, not at the step after it');
+  assert.ok(!existsSync(sink), 'no half-made clone and no orphan');
+  assert.equal(head(), before, 'the data branch did not move');
+
+  const again = run();
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stderr, /collect-hires\.sh: ok: .*sink: pushed [0-9a-f]+/);
+  git('-C', bare, 'merge-base', '--is-ancestor', before, 'hires');
+  assert.match(git('-C', bare, 'ls-tree', '-r', '--name-only', 'hires'), new RegExp(`^README\\.md\\nhires/${KOELN}/2026-11\\.json$`));
+
+  const third = run();
+  assert.equal(third.status, 0, third.stderr);
+  assert.match(third.stderr, /sink: nothing new on hires/);
 });

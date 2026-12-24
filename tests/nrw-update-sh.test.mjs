@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/nrw-update.sh', import.meta.url));
+const DISPATCH = fileURLToPath(new URL('../scripts/dispatch-pages.sh', import.meta.url));
 const WORKFLOW = fileURLToPath(new URL('../.github/workflows/nrw-update.yml', import.meta.url));
 
 const scratch = [];
@@ -24,6 +25,7 @@ function rig(branches = ['nrw', 'nrw-hires']) {
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(repo, 'scripts'), { recursive: true });
   copyFileSync(SCRIPT, join(repo, 'scripts/nrw-update.sh'));
+  copyFileSync(DISPATCH, join(repo, 'scripts/dispatch-pages.sh')); // keeps the mode
   writeFileSync(log, '');
   // the collector shim writes $VALUE into both trees; $FAIL names the script that exits 1
   writeFileSync(join(bin, 'node'), `#!/bin/sh

@@ -153,7 +153,7 @@ jobs:
         # a push to a data branch cannot trigger pages.yml itself — the orphan
         # branch carries no workflow files — so dispatch it here
         if: steps.push.outputs.pushed == 'true'
-        run: gh workflow run pages.yml --ref main
+        run: scripts/dispatch-pages.sh
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Report a fine-series status change to the data-freshness issue

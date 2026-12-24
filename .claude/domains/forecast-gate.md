@@ -192,21 +192,20 @@ own script tree, needed when working on it and not before. Moved verbatim.
   because `.meter.neg` was set on three negative bars and defined nowhere, and no
   assertion on markup could see it.
 - **`collect-hires.mjs` is the only source of 15-minute data.** Weekly via a
-  systemd user timer on the home server since 2026-11-30, before that the Mac
-  LaunchAgent `de.6bm.pegel-hires` (wrapper `collect-hires.sh`, one outcome line
-  per run in the unit's journal, a failed run opens a Forgejo issue; no dead-man
-  signal since wallii's retirement on 2026-10-28), into
+  systemd user timer on the home server (wrapper `collect-hires.sh`, one outcome
+  line per run in the unit's journal, a failed run opens a Forgejo issue; no
+  dead-man signal since wallii's retirement on 2026-10-28). Until 2026-11-30 it
+  was the Mac LaunchAgent `de.6bm.pegel-hires`. It writes into
   `tmp-forecast/hires/<uuid>/<YYYY-MM>.json` of that machine's clone and from
-  there into the
-  GitHub-only, protected `hires` data branch (clone under
+  there into the GitHub-only, protected `hires` data branch (clone under
   `tmp-forecast/hires-branch/`, fast-forward only, never `origin`) — the
   short-horizon gate stays PROVISIONAL until ~16 weeks have accumulated. Month
   shards, not one file per gauge, so the weekly mirror commit stays small. The
   server clamps `P35D` to ~31 days; merges are idempotent by timestamp. A run
   that fails every fetch reports the disk as unchanged, not as empty, and the
   wrapper probes the API (HEAD) for ~10 min before it posts `failed` and logs
-  the wait — `RunAtLoad` fired at login, on 2026-09-05 into a network 18 h
-  without DNS. **On this Mac `tmp-forecast/hires/`, the loader's default
-  (`backtest.py --hires`), no longer grows:** before working on the forecast,
+  the wait — a run can start before the network is up, as on 2026-09-05 at a
+  login on the Mac, 18 h without DNS. **On the Mac `tmp-forecast/hires/`, the
+  loader's default (`backtest.py --hires`), no longer grows:** before working on the forecast,
   pull the branch: `git -C tmp-forecast/hires-branch pull --ff-only github hires`,
   then `rsync -a tmp-forecast/hires-branch/hires/ tmp-forecast/hires/`.

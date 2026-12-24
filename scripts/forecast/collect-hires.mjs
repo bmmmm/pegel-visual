@@ -14,7 +14,7 @@
 // Output, one directory per gauge, one file per UTC month:
 //   <out>/<uuid>/<YYYY-MM>.json   { uuid, name, month, updated, points: [[isoUtc, value], ...] }
 //   <out>/<uuid>/runs.json        { uuid, name, runs: [{ at, fetched, added }, ...] }
-// Month shards, not one file per gauge, because the launchd wrapper mirrors the
+// Month shards, not one file per gauge, because the weekly wrapper mirrors the
 // directory into the GitHub-only `hires` data branch after every run: a weekly
 // rewrite of one ever-growing file would add its whole size to the branch
 // history every week (CUXHAVEN publishes at 1-minute resolution, ~46k points a
@@ -26,7 +26,7 @@
 //   node scripts/forecast/collect-hires.mjs [--out tmp-forecast/hires] [--stations uuid,uuid]
 //
 // Sandbox note: Node's fetch ignores HTTP_PROXY, so a manual run from a sandboxed
-// session needs the bypass; launchd runs it unsandboxed (collect-hires.sh).
+// session needs the bypass; the weekly timer runs it unsandboxed (collect-hires.sh).
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

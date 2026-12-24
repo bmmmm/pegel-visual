@@ -97,5 +97,5 @@ push_branch nrw-hires "$HIRES"
 # it), and `nrw-hires` is never deployed
 if [ -n "$nrw_pushed" ]; then
   step='dispatch the pages deploy'
-  gh workflow run pages.yml --repo "$GH_REPO_SLUG" --ref main
+  GITHUB_REPOSITORY="$GH_REPO_SLUG" scripts/dispatch-pages.sh
 fi
