@@ -108,7 +108,10 @@ test('rws archive: fetchYear under the real clock still caps the current running
 test('fetchStation reports the failed years it swallowed', async () => {
   const st = { name: 'LOBITH', code: 'lobith.bovenrijn', uuid: 'u-lobith' };
 
-  const dead = await fetchStation(st, 2026, 2026, async () => { throw new Error('fetch failed'); });
+  const waits = [];
+  const wait = ms => waits.push(ms);
+  const dead = await fetchStation(st, 2026, 2026, async () => { throw new Error('fetch failed'); }, wait);
+  assert.deepEqual(waits, [1200], 'throttle a failed request');
   assert.equal(dead.pts, 0, 'nothing came back');
   assert.equal(dead.failed, 1, 'the swallowed year is still reported to the caller');
   // no points AND a year that explicitly failed: the pair the caller reads as a
@@ -117,7 +120,8 @@ test('fetchStation reports the failed years it swallowed', async () => {
 
   // an empty-but-healthy answer is NOT a failure: nothing errored, so a silent
   // gauge must not turn a run red
-  const quiet = await fetchStation(st, 2026, 2026, async () => ({ status: 204 }));
+  const quiet = await fetchStation(st, 2026, 2026, async () => ({ status: 204 }), wait);
+  assert.deepEqual(waits, [1200, 1200], 'throttle a 204 too');
   assert.equal(quiet.pts, 0);
   assert.equal(quiet.failed, 0, 'a 204 is an answer, not an error');
 });

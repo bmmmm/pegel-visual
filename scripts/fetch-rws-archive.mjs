@@ -171,7 +171,7 @@ function unionYear(a, b) {
 // A gauge whose RWS code changed over time (e.g. TIEL: historical tiel.sluis.waal
 // -> current tiel.waal from 2026, same gauge/datum, verified offset 0) lists the
 // extra codes in histCodes; every code's year is unioned per day.
-export async function fetchStation(st, fromY, toY, doFetch = fetch) {
+export async function fetchStation(st, fromY, toY, doFetch = fetch, wait = sleep) {
   const years = new Map();
   const codes = [st.code, ...(st.histCodes || [])];
   let pts = 0;
@@ -187,8 +187,7 @@ export async function fetchStation(st, fromY, toY, doFetch = fetch) {
       } catch (e) {
         console.log(`  · ${code} ${y} skipped: ${e.message}`);
         failed++;
-        await sleep(THROTTLE_MS);
-        continue;
+        raw = [];
       }
       pts += raw.length;
       if (raw.length) {
@@ -198,7 +197,7 @@ export async function fetchStation(st, fromY, toY, doFetch = fetch) {
           years.set(yy, ex ? unionYear(ex, data) : data);
         }
       }
-      await sleep(THROTTLE_MS);
+      await wait(THROTTLE_MS);
     }
   }
   return { years, pts, failed };

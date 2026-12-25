@@ -821,7 +821,9 @@ test("rws adapter: fetchStation unions a gauge's multiple codes per day", async 
     const code = JSON.parse(opts.body).Locatie.Code;
     return { status: 200, json: async () => ({ Succesvol: true, WaarnemingenLijst: [{ MetingenLijst: byCode[code] || [] }] }) };
   };
-  const { years } = await fetchStation({ code: 'live', histCodes: ['hist'], offsetCm: 0 }, 2024, 2024, fake);
+  const waits = [];
+  const { years } = await fetchStation({ code: 'live', histCodes: ['hist'], offsetCm: 0 }, 2024, 2024, fake, ms => waits.push(ms));
+  assert.deepEqual(waits, [1200, 1200], 'throttle both codes');
   const y = years.get(2024);
   assert.equal(y.max[1], 500, 'Jan 2 unions both codes → higher value wins');
   assert.equal(y.min[1], 300, 'Jan 2 lower value across both codes');
