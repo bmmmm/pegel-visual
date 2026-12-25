@@ -226,7 +226,6 @@ export function pearson(xs, ys) {
 // runs on absolute day numbers (days since the epoch, UTC) and only the writers
 // fold back into per-year arrays.
 
-export const dayNum = (y, m, d) => Date.UTC(y, m - 1, d) / DAY_MS;
 export const yearStartDay = y => Date.UTC(y, 0, 1) / DAY_MS;
 export const dayToISO = a => new Date(a * DAY_MS).toISOString().slice(0, 10);
 
@@ -259,7 +258,7 @@ export function readRainSeries(tree, no, from, to) {
       if (x == null || !Number.isFinite(x)) continue;
       // A day the source aggregated from less than half its hours is not a day,
       // and 42180356 proves it: 20-30 mm reported at cov 0.01 %.
-      const c = cov[i] ?? cov[String(i)];
+      const c = cov[i];
       if (c != null && c < MIN_COVERAGE_PCT) continue;
       if (x < 0 || x > PLAUSIBLE_MAX_MM_DAY) continue;
       put(i, x);
@@ -274,7 +273,7 @@ export function readLevelSeries(tree, no, from, to) {
     for (let i = 0; i < v.length; i++) {
       const x = v[i];
       if (x == null || !Number.isFinite(x)) continue;
-      const a = acc[i] ?? acc[String(i)];
+      const a = acc[i];
       if (a != null && a < ACC_MIN) continue;
       put(i, x);
     }
@@ -376,6 +375,8 @@ export function closure(no, up) {
 
 // ---------- 1.3 membership ----------
 
+const sortedClosure = (no, up) => [...closure(no, up)].sort(cmpNo);
+
 // The rain set behind ONE gauge. Deliberately a named function rather than four
 // lines inside build(): the measurement bench (scripts/probe-precip-rule.mjs)
 // drives this exact function with different options, so a variant is measured
@@ -384,15 +385,16 @@ export function closure(no, up) {
 // `localKm` and `knnFloor` default to OFF, which is the pre-2026-09-08 rule:
 // hydrological membership only — every station assigned to the gauge or to any
 // gauge upstream of it. Turning them on ADDS members, never removes any.
-export function precipMembers(no, { nodes, rain, assign, up, localKm = null, knnFloor = 0, knnMaxKm = MAX_KNN_KM }) {
+export function precipMembers(no, { nodes, rain, assign, up, localKm = null, knnFloor = 0, knnMaxKm = MAX_KNN_KM },
+  upstream = sortedClosure(no, up)) {
   const members = new Map();
-  for (const s of [...closure(no, up)].sort(cmpNo)) {
+  for (const s of upstream) {
     for (const r of (assign.own.get(s) || [])) {
       members.set(r, { no: r, at: s, via: assign.viaOf.get(r) ?? null, km: assign.kmOf.get(r) ?? null });
     }
   }
   const g = nodes[no];
-  const reachable = usableCoords(g)
+  const reachable = (localKm != null || members.size < knnFloor) && usableCoords(g)
     ? Object.keys(rain).filter(r => usableCoords(rain[r])).sort(cmpNo).map(r => ({ no: r, km: haversineKm(rain[r], g) }))
     : [];
   if (localKm != null) {
@@ -407,8 +409,8 @@ export function precipMembers(no, { nodes, rain, assign, up, localKm = null, knn
   // `knnMaxKm`: a gauge the source does not cover keeps no product rather than
   // being handed three stations from the other end of the state.
   if (knnFloor > 0 && members.size < knnFloor) {
-    const byKm = [...reachable].sort((x, y) => x.km - y.km || cmpNo(x.no, y.no));
-    for (const c of byKm) {
+    reachable.sort((x, y) => x.km - y.km || cmpNo(x.no, y.no));
+    for (const c of reachable) {
       if (members.size >= knnFloor) break;
       if (c.km > knnMaxKm) break;
       if (members.has(c.no)) continue;
@@ -615,8 +617,8 @@ export function build({ tree, out, check = false, generated }) {
   let withSeries = 0, withoutRain = 0;
 
   for (const no of a.recv) {
-    const cl = [...closure(no, up)].sort(cmpNo);
-    const set = precipMembers(no, { nodes, rain, assign: a, up, ...RULE });
+    const cl = sortedClosure(no, up);
+    const set = precipMembers(no, { nodes, rain, assign: a, up, ...RULE }, cl);
     perGaugeSet.set(no, set);
     const entry = { n: set.length, up: cl.length, series: set.length >= MIN_SET_FOR_SERIES };
     // "in reach", not "upstream": since rule version 2 a member can also be a
@@ -771,8 +773,8 @@ export function build({ tree, out, check = false, generated }) {
 
   const cyclic = [];
   for (const [no, g] of Object.entries(nodes)) {
-    const d = g.down == null ? null : String(d0(g.down));
-    if (d && nodes[d] && String(d0(nodes[d].down)) === no) cyclic.push(no);
+    const d = g.down == null ? null : String(g.down);
+    if (d && nodes[d] && String(nodes[d].down ?? null) === no) cyclic.push(no);
   }
   const counts = {
     routingNodes: Object.keys(nodes).length,
@@ -845,8 +847,6 @@ export function build({ tree, out, check = false, generated }) {
 
   return { out: o, counts, from, to, winFrom, winTo, bins, assign: a, perGaugeSet };
 }
-
-const d0 = v => v == null ? null : String(v);
 
 function writeSeries(o, rel, ser, minY, maxY, from, id) {
   for (let y = minY; y <= maxY; y++) {
