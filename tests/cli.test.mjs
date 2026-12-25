@@ -3,21 +3,16 @@
 // starts with `--`, flag() throws on a missing value, listDirs is sorted.
 // Plus the git probe's one swallowed failure, and a smoke import of
 // lib/cdp.mjs, which no browser check can gate inside `node --test`.
-import test, { after } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { tmp } from './temp-dir.mjs';
 import { parseArgs, listDirs, listFiles, listChanges, readHead, readJson, git } from '../scripts/lib/cli.mjs';
 
 const SCRIPTS = fileURLToPath(new URL('../scripts/', import.meta.url));
-
-// every scratch tree this file makes, removed once at the end (they used to pile up in $TMPDIR)
-const scratch = [];
-const tmp = prefix => { const d = mkdtempSync(join(tmpdir(), prefix)); scratch.push(d); return d; };
-after(() => { for (const d of scratch) rmSync(d, { recursive: true, force: true }); });
 
 test('parseArgs: opt falls back, has is a switch, flag throws on a missing value', () => {
   const p = parseArgs(['--out', 'x', '--check', '--tree']);

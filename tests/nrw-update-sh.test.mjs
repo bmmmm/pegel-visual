@@ -3,24 +3,20 @@
 // local bare repos' worth of data branches behind NRW_DATA_URL, and `node` and
 // `gh` as shims in a temp HOME's ~/.local/bin, which the script puts first on
 // its PATH. git is the real one, without user config or hooks.
-import test, { after } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { tmp } from './temp-dir.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/nrw-update.sh', import.meta.url));
 const DISPATCH = fileURLToPath(new URL('../scripts/dispatch-pages.sh', import.meta.url));
 const WORKFLOW = fileURLToPath(new URL('../.github/workflows/nrw-update.yml', import.meta.url));
 
-const scratch = [];
-after(() => { for (const d of scratch) rmSync(d, { recursive: true, force: true }); });
-
 function rig(branches = ['nrw', 'nrw-hires']) {
-  const root = mkdtempSync(join(tmpdir(), 'nrw-update-'));
-  scratch.push(root);
+  const root = tmp('nrw-update-');
   const home = join(root, 'home'), bin = join(home, '.local/bin'), repo = join(root, 'repo'), log = join(root, 'calls');
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(repo, 'scripts'), { recursive: true });

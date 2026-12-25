@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmp } from './temp-dir.mjs';
 import {
   isExcludedUnit, midOf, dayOfYear, parseLiveUnits, mergeUnitsDoc,
   stationYearMids, loadSnapshotShards, buildOverview, accumulateTotals,
@@ -91,7 +91,7 @@ test('stationYearMids: archived mid wins, snapshots only fill its gaps', () => {
 // fixture archive: RHEIN with two cm gauges (one archived, one snapshot-only
 // none:true), EDER with an m+NN reservoir that must never leak into the sums
 function fixtureArchive() {
-  const dir = mkdtempSync(join(tmpdir(), 'pegel-totals-'));
+  const dir = tmp('pegel-totals-');
   const arch = join(dir, 'archive');
   mkdirSync(join(arch, 'snapshots'), { recursive: true });
   const manifest = { generated: 'x', stations: {
@@ -234,7 +234,7 @@ test('buildOverview: a river absent in one year still spans all months', () => {
 });
 
 test('paired diffs: coverage ramp cancels out, sentinels break pairs on both sides', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'pegel-diffs-'));
+  const dir = tmp('pegel-diffs-');
   const arch = join(dir, 'archive');
   mkdirSync(arch, { recursive: true });
   writeFileSync(join(arch, 'manifest.json'), JSON.stringify({ generated: 'x', stations: {
