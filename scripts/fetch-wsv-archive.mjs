@@ -407,6 +407,32 @@ async function fetchCurrentViaRest(uuid) {
   return { years: condense(measurements), pts: measurements.length };
 }
 
+// The WSV rebuild and the RWS upsert describe the same files on disk.
+export function manifestEntry(dir, n, w, currentYear) {
+  const years = [];
+  let gaps = 0; // honesty metadata: missing days within the closed bundle
+  for (const yr of readJson(join(dir, 'closed.json')) || []) {
+    years.push(yr.y);
+    for (let d = 0; d < yr.min.length; d++) if (yr.min[d] == null && yr.max[d] == null) gaps++;
+  }
+  if (existsSync(join(dir, 'current.json'))) years.push(currentYear);
+  const entry = { n, w };
+  if (years.length) {
+    entry.from = Math.min(...years);
+    entry.to = Math.max(...years);
+    if (gaps) entry.gaps = gaps;
+  } else {
+    entry.none = true;
+  }
+  // a sibling adapter (e.g. fetch-rws-archive.mjs) records a non-WSV origin in
+  // meta.json; surface it so the client can attribute correctly. Absent = WSV,
+  // so the 618 WSV stations stay untouched and this rebuild never strips a
+  // source a sibling adapter wrote (order-independent with the RWS refresh).
+  const meta = readJson(join(dir, 'meta.json')) || {};
+  if (meta.source) entry.source = meta.source;
+  return { entry, meta };
+}
+
 // one map over all W stations: archived ones carry their year range, the rest
 // are marked none — WSV simply has no pre-30-day archive for them (lock/weir
 // operating gauges, foreign partner gauges, some harbor and barrage gauges).
@@ -418,28 +444,7 @@ export function buildManifest(stations, out) {
   const previous = (readJson(join(out, 'manifest.json')) || {}).stations || {};
 
   const entryFor = (uuid, n, w) => {
-    const dir = join(out, uuid);
-    const years = [];
-    let gaps = 0; // honesty metadata: missing days within the closed bundle
-    for (const yr of readJson(join(dir, 'closed.json')) || []) {
-      years.push(yr.y);
-      for (let d = 0; d < yr.min.length; d++) if (yr.min[d] == null && yr.max[d] == null) gaps++;
-    }
-    if (existsSync(join(dir, 'current.json'))) years.push(CURRENT_YEAR);
-    const entry = { n, w };
-    if (years.length) {
-      entry.from = Math.min(...years);
-      entry.to = Math.max(...years);
-      if (gaps) entry.gaps = gaps;
-    } else {
-      entry.none = true; // WSV keeps no pre-30-day archive for this station
-    }
-    // a sibling adapter (e.g. fetch-rws-archive.mjs) records a non-WSV origin in
-    // meta.json; surface it so the client can attribute correctly. Absent = WSV,
-    // so the 618 WSV stations stay untouched and this rebuild never strips a
-    // source a sibling adapter wrote (order-independent with the RWS refresh).
-    const meta = readJson(join(dir, 'meta.json')) || {};
-    if (meta.source) entry.source = meta.source;
+    const { entry, meta } = manifestEntry(join(out, uuid), n, w, CURRENT_YEAR);
     // `none` above is derived from the file listing and therefore says only
     // "nothing on disk". Whether WSV HAS an archive is a different question,
     // answered by the ZIP endpoint and recorded by markNoArchive — a station can
