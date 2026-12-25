@@ -6,11 +6,11 @@
 // red on exactly the defect it was written for.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { tmp } from './temp-dir.mjs';
 
 // pin the clock before the module (and its sibling imports) read it
 const NOW = '2026-09-04T12:00:00Z'; // 13:00 MEZ -> 2026-09-04
@@ -87,7 +87,7 @@ const mkMany = (kind, n, years = [[2026, { to: SEP2_2026 }]]) =>
 // went red. That is a property of a straight line of gauges 108 km long, not of
 // the rule — the real fleet has rain gauges throughout — so the fixture now
 // spreads them, and every gauge has one within a cluster or two.
-const RAIN_PER_GAUGE = 3;
+//
 // 0.005 deg ~ 556 m between clusters — 300 gauges have to fit inside the box's
 // 2.8 degrees of latitude, and a rain gauge sits ON its cluster, so the nearest
 // neighbour is never a tie.
@@ -648,7 +648,7 @@ function writeHourlyLag(nrw, opts = {}) {
   writeFileSync(join(nrw, 'hourly', 'lag.json'), JSON.stringify(hourlyLagFor(nrw, opts), null, 1) + '\n');
 }
 
-const SEED = mkdtempSync(join(tmpdir(), 'pegel-nrw-seed-'));
+const SEED = tmp('pegel-nrw-seed-');
 writeFileSync(join(SEED, 'README.md'), '# nrw\n');
 gitIn(SEED, 'init', '-q');
 gitIn(SEED, 'add', '-A');
@@ -659,7 +659,7 @@ gitIn(SEED, 'add', '-A');
 gitIn(SEED, 'commit', '-q', '-m', 'seed');
 
 function cloneSeed() {
-  const repo = mkdtempSync(join(tmpdir(), 'pegel-nrw-consistency-'));
+  const repo = tmp('pegel-nrw-consistency-');
   cpSync(SEED, repo, { recursive: true });
   return repo;
 }
@@ -696,7 +696,7 @@ test('CLI: the very first run — HEAD holds the skeleton, every data file is ne
 });
 
 test('CLI: a repository without any commit still runs (everything counts as new)', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'pegel-nrw-nohead-'));
+  const repo = tmp('pegel-nrw-nohead-');
   writeTree(repo);
   gitIn(repo, 'init', '-q');
   const { code, stdout } = runChecker(repo);

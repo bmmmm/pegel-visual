@@ -4068,10 +4068,6 @@ let historyKey = (new URLSearchParams(location.search).get('history') || '').toL
 if (!HISTORY_PRESETS.some(p => p.k === historyKey)) historyKey = HISTORY_DEFAULT;
 const historyPreset = () => HISTORY_PRESETS.find(p => p.k === historyKey);
 
-// spring state for the sparkline transition: reset (set to null) on station switch or
-// whenever there isn't enough data, so a new dataset snaps in instead of springing from junk
-let sparkDisplay = null, sparkVelocity = null, sparkLastT = null;
-
 // One min–max band per column, and the columns tile TIME — not the point array.
 // Index columns were wrong wherever the archive changes cadence inside one
 // window: 15-minutely for the newest 16 days, hourly out to a year, 6-hourly
@@ -8534,7 +8530,6 @@ function switchStation(name, push = true) {
   state.neighborsNote = null;
   state.lowIsMeanUntil = null;
   state.archive = loadArchive(station);
-  sparkDisplay = null; // new station's data shouldn't spring in from the old one's shape
   // the stats cache key is only a shape hash (length + first/last ts) — two fully
   // backfilled stations can collide on it, so a switch must invalidate explicitly
   histCache = null;

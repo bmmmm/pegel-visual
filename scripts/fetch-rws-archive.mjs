@@ -80,11 +80,11 @@
 //   git add archive && git commit -m "Add Rijkswaterstaat archive for 10 Dutch gauges"
 //   git push origin archive        # (and the github mirror) — pushing here triggers no workflow
 //   gh workflow run pages.yml --ref main   # required — deploys the new data
-import { writeFileSync, existsSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, pinnedNow, readJson, sleep } from './lib/cli.mjs';
-import { condense, writeStation, reportRunOutcome } from './fetch-wsv-archive.mjs';
+import { condense, writeStation, manifestEntry, reportRunOutcome } from './fetch-wsv-archive.mjs';
 
 const RWS = 'https://ddapi20-waterwebservices.rijkswaterstaat.nl';
 const OPHALEN = RWS + '/ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen';
@@ -171,7 +171,7 @@ function unionYear(a, b) {
 // A gauge whose RWS code changed over time (e.g. TIEL: historical tiel.sluis.waal
 // -> current tiel.waal from 2026, same gauge/datum, verified offset 0) lists the
 // extra codes in histCodes; every code's year is unioned per day.
-export async function fetchStation(st, fromY, toY, doFetch = fetch) {
+export async function fetchStation(st, fromY, toY, doFetch = fetch, wait = sleep) {
   const years = new Map();
   const codes = [st.code, ...(st.histCodes || [])];
   let pts = 0;
@@ -187,8 +187,7 @@ export async function fetchStation(st, fromY, toY, doFetch = fetch) {
       } catch (e) {
         console.log(`  · ${code} ${y} skipped: ${e.message}`);
         failed++;
-        await sleep(THROTTLE_MS);
-        continue;
+        raw = [];
       }
       pts += raw.length;
       if (raw.length) {
@@ -198,7 +197,7 @@ export async function fetchStation(st, fromY, toY, doFetch = fetch) {
           years.set(yy, ex ? unionYear(ex, data) : data);
         }
       }
-      await sleep(THROTTLE_MS);
+      await wait(THROTTLE_MS);
     }
   }
   return { years, pts, failed };
@@ -211,25 +210,7 @@ export function updateManifest(out, stations) {
   const manifest = readJson(path) || { generated: '', stations: {} };
   manifest.generated = new Date().toISOString();
   for (const st of stations) {
-    const dir = join(out, st.uuid);
-    const years = [];
-    let gaps = 0;
-    for (const yr of readJson(join(dir, 'closed.json')) || []) {
-      years.push(yr.y);
-      for (let d = 0; d < yr.min.length; d++) if (yr.min[d] == null && yr.max[d] == null) gaps++;
-    }
-    if (existsSync(join(dir, 'current.json'))) years.push(CURRENT_YEAR);
-    const meta = readJson(join(dir, 'meta.json')) || {};
-    const entry = { n: st.name, w: st.water };
-    if (years.length) {
-      entry.from = Math.min(...years);
-      entry.to = Math.max(...years);
-      if (gaps) entry.gaps = gaps;
-    } else {
-      entry.none = true;
-    }
-    if (meta.source) entry.source = meta.source;
-    manifest.stations[st.uuid] = entry;
+    manifest.stations[st.uuid] = manifestEntry(join(out, st.uuid), st.name, st.water, CURRENT_YEAR).entry;
   }
   writeFileSync(path, JSON.stringify(manifest));
   return manifest;

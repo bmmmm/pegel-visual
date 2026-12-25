@@ -445,8 +445,9 @@ coverage (R3), nothing lost against the previous commit (R4), shapes (R5),
 the running year present fleet-wide (R6) and the no-archive markers intact
 (R7). The daily snapshot job skips R6 and R7, because it cannot fix what they
 find and a blocked snapshot loses its day slot for good. The `nrw` branch
-has its own gate (`check-nrw-consistency.mjs`, N1–N8); `nrw-hires` is
-mirrored as fetched. `data-freshness` watches the two deployed branches once
+has its own gate (`check-nrw-consistency.mjs`, N1–N9). N9 checks the hourly
+response classes against `nrw-hires`, mirrored as fetched.
+`data-freshness` watches the two deployed branches once
 a day — `archive` for commit age, deployed drift and manifest age, `nrw` for
 commit age. The full monthly ZIP heal and gap sweep have their own checkpoint
 in `archive/pipeline-status.json`: weekly refreshes cannot renew it, and later
@@ -529,7 +530,7 @@ form of it for the gate page.
 
 ## Tests and CI
 
-`node --test` runs a dependency-free `node:test` suite in a few seconds.
+`node --test` runs the dependency-free `node:test` suite.
 `tests/extract.mjs` is the harness rather than a test: it pulls the script
 out of `index.html` and evaluates it against a minimal hand-rolled browser
 stub — no jsdom, no network, an injectable clock — so `app.run('<expr>')`
@@ -543,8 +544,9 @@ reaches the real handlers.
   and the seven rules that guard the archive they accumulate into
 - `wsv-archive.test.mjs`, `rws-archive.test.mjs` — the two WSV/RWS backfill
   pipelines, pinned to the defects a data audit found
-- `nrw-archive.test.mjs`, `nrw-consistency.test.mjs`, `nrw-precip.test.mjs` —
-  the LANUK collector, its N1–N8 gate, and the areal-rain rule clause by clause
+- `nrw-archive.test.mjs`, `nrw-consistency.test.mjs`, `nrw-precip.test.mjs`,
+  `nrw-hourly-lag.test.mjs` — the LANUK collector, N1–N9, the rain field
+  and hourly response classes
 - `river-totals.test.mjs` — the summed-stage build
 - `dispatch-pages.test.mjs` — the deploy dispatch after a data push, and its
   second try when GitHub answers with an error

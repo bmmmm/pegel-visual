@@ -4,11 +4,11 @@
 // shrunken closed.json, and the month-boundary edge on day 1.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { tmp } from './temp-dir.mjs';
 
 // pin the clock before the module (and its fetch-wsv-archive import) reads it
 const NOW = '2026-08-21T16:00:00Z'; // 17:00 MEZ -> 2026-08-21, dayIdx 20
@@ -355,7 +355,7 @@ function runChecker(repo, env = {}, extra = []) {
 }
 
 function seedRepo({ runningFirstDay = 0, commit = true } = {}) {
-  const repo = mkdtempSync(join(tmpdir(), 'pegel-consistency-'));
+  const repo = tmp('pegel-consistency-');
   const arch = join(repo, 'archive');
   mkdirSync(join(arch, 'snapshots'), { recursive: true });
   mkdirSync(join(arch, 'totals'), { recursive: true });

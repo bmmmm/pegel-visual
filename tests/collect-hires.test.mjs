@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tmp } from './temp-dir.mjs';
 import {
   STATIONS, STEP_MS, byMonth, collectStation, foldLegacy, gapCount, main, merge, normalize, readAllPoints, writeShards,
 } from '../scripts/forecast/collect-hires.mjs';
@@ -54,7 +54,7 @@ test('gapCount counts holes wider than one 15-minute step', () => {
 });
 
 test('writeShards: a month boundary splits into two files, an untouched shard is not rewritten', () => {
-  const out = mkdtempSync(join(tmpdir(), 'hires-'));
+  const out = tmp('hires-');
   const pts = normalize(batch(-4, 8)); // 4 steps in September, 4 in October
   assert.equal(writeShards(out, KOELN, 'KÖLN', pts, new Date('2026-10-01T02:00:00Z')), 8);
   const names = readdirSync(join(out, KOELN)).sort();
@@ -70,14 +70,14 @@ test('writeShards: a month boundary splits into two files, an untouched shard is
 });
 
 test('writeShards: a revised reading on a known stamp does rewrite its shard', () => {
-  const out = mkdtempSync(join(tmpdir(), 'hires-'));
+  const out = tmp('hires-');
   writeShards(out, KOELN, 'KÖLN', [[stamp(0), 300]], new Date());
   assert.equal(writeShards(out, KOELN, 'KÖLN', [[stamp(0), 301]], new Date()), 0);
   assert.equal(readAllPoints(join(out, KOELN))[0][1], 301);
 });
 
 test('foldLegacy: the first runs single file is folded into shards once and removed', () => {
-  const out = mkdtempSync(join(tmpdir(), 'hires-'));
+  const out = tmp('hires-');
   writeFileSync(join(out, `${KOELN}.json`), JSON.stringify({ name: 'KÖLN', updated: '2026-09-02T00:00:00Z', points: normalize(batch(-2, 4)) }));
   assert.equal(foldLegacy(out, KOELN), 4);
   assert.equal(existsSync(join(out, `${KOELN}.json`)), false);
@@ -86,7 +86,7 @@ test('foldLegacy: the first runs single file is folded into shards once and remo
 });
 
 test('collectStation: writes shards, merges across runs, records each run (no network)', async () => {
-  const out = mkdtempSync(join(tmpdir(), 'hires-'));
+  const out = tmp('hires-');
   const calls = [];
   const fetchImpl = async url => { calls.push(url); return { ok: true, json: async () => batch(calls.length === 1 ? 0 : 5, 10) }; };
   const r1 = await collectStation(KOELN, { out, fetchImpl, now: new Date('2026-09-29T12:00:00Z') });
@@ -102,7 +102,7 @@ test('collectStation: writes shards, merges across runs, records each run (no ne
 });
 
 test('collectStation: an HTTP error throws and leaves no file', async () => {
-  const out = mkdtempSync(join(tmpdir(), 'hires-'));
+  const out = tmp('hires-');
   await assert.rejects(collectStation(KOELN, { out, fetchImpl: async () => ({ ok: false, status: 503 }) }), /HTTP 503/);
   assert.equal(existsSync(join(out, KOELN)), false);
 });
@@ -123,7 +123,7 @@ const capture = () => {
 };
 
 test('main: a run that fails every fetch still reports the points already on disk', async () => {
-  const out = mkdtempSync(join(tmpdir(), 'hires-'));
+  const out = tmp('hires-');
   writeShards(out, KOELN, 'KÖLN', normalize(batch(0, 10)), new Date('2026-10-01T03:00:00Z'));
   const { log, lines, errs } = capture();
   const fetchImpl = async () => { throw new Error('fetch failed'); };
@@ -135,7 +135,7 @@ test('main: a run that fails every fetch still reports the points already on dis
 });
 
 test('main: a run that succeeds counts the disk too, without calling it unchanged', async () => {
-  const out = mkdtempSync(join(tmpdir(), 'hires-'));
+  const out = tmp('hires-');
   writeShards(out, KOELN, 'KÖLN', normalize(batch(0, 10)), new Date('2026-10-01T03:00:00Z'));
   const { log, lines, errs } = capture();
   const fetchImpl = async () => ({ ok: true, json: async () => batch(5, 10) });
@@ -149,7 +149,7 @@ test('main: a run that succeeds counts the disk too, without calling it unchange
 // PATH, so the `uname` in it decides which machine the wrapper believes it is on
 // (it refuses on a Mac, and this suite runs on one too).
 const wrapperHome = (os = 'Linux') => {
-  const home = mkdtempSync(join(tmpdir(), 'hires-home-'));
+  const home = tmp('hires-home-');
   mkdirSync(join(home, '.local/bin'), { recursive: true });
   writeFileSync(join(home, '.local/bin/uname'), `#!/bin/sh\necho ${os}\n`, { mode: 0o755 });
   return home;
@@ -160,7 +160,7 @@ const wrapperHome = (os = 'Linux') => {
 // PATH prefix (~/.local/bin) finds nothing, and a wallii shim in front that
 // records a call: wallii is retired (2026-10-28), so the shim must stay unused.
 test('wrapper: a dead network is waited for and reported as a skip, before node ever runs', () => {
-  const shim = mkdtempSync(join(tmpdir(), 'hires-shim-'));
+  const shim = tmp('hires-shim-');
   const wall = join(shim, 'wall.log');
   writeFileSync(join(shim, 'wallii'), `#!/bin/sh\necho "$@" >> ${JSON.stringify(wall)}\n`, { mode: 0o755 });
   const script = fileURLToPath(new URL('../scripts/forecast/collect-hires.sh', import.meta.url));
@@ -183,7 +183,7 @@ test('wrapper: a dead network is waited for and reported as a skip, before node 
 // branch. git and rsync are the real ones; no user or system git config, so no
 // user hooks either.
 function wrapperRig(os) {
-  const root = mkdtempSync(join(tmpdir(), 'hires-wrap-'));
+  const root = tmp('hires-wrap-');
   const env = { ...process.env, HOME: wrapperHome(os), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.invalid',
     GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.invalid' };
@@ -209,7 +209,7 @@ function wrapperRig(os) {
   git('-C', seed, 'commit', '--quiet', '-m', 'seed');
   git('-C', seed, 'push', '--quiet', bare, 'hires');
 
-  const shim = mkdtempSync(join(tmpdir(), 'hires-shim-'));
+  const shim = tmp('hires-shim-');
   writeFileSync(join(shim, 'gh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 }); // only the tool check asks for gh
   const run = (sinkUrl = bare) => spawnSync('bash', [join(root, 'scripts/forecast/collect-hires.sh')], {
     encoding: 'utf8', timeout: 60000,

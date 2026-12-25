@@ -5,9 +5,9 @@
 // synthetic trees under a temp dir — no network, no mirror, no clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmp as tempDir } from './temp-dir.mjs';
 
 const {
   build, assignRain, buildUp, closure, precipMembers, arealDay, arealSeries, responseStats,
@@ -311,7 +311,7 @@ const threeGaugeTree = gaugeTree;
 const readShard = (tmp, no, y) => JSON.parse(readFileSync(join(tmp, 'nrw', 'precip', String(no), `${y}.json`), 'utf8'));
 
 test('coverage below 50 % drops the reading; 50.0 keeps it; a missing cov key is 100 %', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-cov-'));
+  const tmp = tempDir('precip-cov-');
   const Y = 2025, n = daysInYear(Y);
   const mm = Array(n).fill(null); mm[0] = 10; mm[1] = 10; mm[2] = 10;
   const tree = gaugeTree(tmp, [
@@ -325,11 +325,10 @@ test('coverage below 50 % drops the reading; 50.0 keeps it; a missing cov key is
   assert.deepEqual([s.mm[0], s.n[0]], [10, 3], 'one of four dropped at 49.9 %, three still report');
   assert.deepEqual([s.mm[1], s.n[1]], [10, 4], '50.0 % is inclusive');
   assert.deepEqual([s.mm[2], s.n[2]], [10, 4], 'a missing cov key is a full day');
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 test('401 mm is dropped from the areal mean and the day is counted without it', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-max-'));
+  const tmp = tempDir('precip-max-');
   const Y = 2025, n = daysInYear(Y);
   const at = v => { const a = Array(n).fill(null); a[0] = v; a[1] = 10; return a; };
   const tree = gaugeTree(tmp, [
@@ -340,7 +339,6 @@ test('401 mm is dropped from the areal mean and the day is counted without it', 
   assert.equal(s.n[0], 3, '401 mm is out, 400 mm is in');
   assert.equal(s.mm[0], 140, 'the mean of 400, 10 and 10 — the outlier never entered it');
   assert.deepEqual([s.mm[1], s.n[1]], [10, 4]);
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 // ---------- 1.4 response ----------
@@ -457,7 +455,7 @@ test('response: the unit rides along with the gauge, it is not assumed to be cm'
 });
 
 test('a level day the source aggregated below 95 % accuracy is not observed', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-acc-'));
+  const tmp = tempDir('precip-acc-');
   const Y = 2025, n = daysInYear(Y);
   const mm = Array(n).fill(5);
   const mean = Array.from({ length: n }, (_, d) => 100 + d);
@@ -476,7 +474,6 @@ test('a level day the source aggregated below 95 % accuracy is not observed', ()
   // Day 10 falling below 95 % kills delta(10) AND delta(11); day 11 sits at
   // exactly 95 and survives. Two more pairs gone: n-3.
   assert.equal(resp.lags[0].n, n - 3, 'the unobserved day costs two pairs, Jan 1 costs the third');
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 // ---------- the measurement bench ----------
@@ -492,7 +489,7 @@ test('a level day the source aggregated below 95 % accuracy is not observed', ()
 test('bench: the identity variant IS the pre-version-2 rule, to 1e-9, on three named gauges', async () => {
   const { loadBench, runVariant, VARIANTS, referenceRun } = await import('../scripts/probe-precip-rule.mjs');
   const { readRainSeries, readLevelSeries, dayAxis, readTree } = await import('../scripts/build-nrw-precip.mjs');
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-bench-'));
+  const tmp = tempDir('precip-bench-');
   const Y = 2025, n = daysInYear(Y);
   // rain that actually drives the level, so rPeak is a number and not a null
   const mm = Array.from({ length: n }, (_, d) => (d % 11 === 0 ? 12 : d % 3));
@@ -552,12 +549,11 @@ test('bench: the identity variant IS the pre-version-2 rule, to 1e-9, on three n
     assert.deepEqual(ref.get(no).set, run.get(no).set, `${no}: reference and variant build the same set`);
     assert.ok(Math.abs(ref.get(no).rPeak - run.get(no).rPeak) < 1e-9, `${no}: and the same peak r`);
   }
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 test('bench: a variant that adds members changes the sets it was asked to change, and no others', async () => {
   const { loadBench, runVariant, VARIANTS, compare } = await import('../scripts/probe-precip-rule.mjs');
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-bench2-'));
+  const tmp = tempDir('precip-bench2-');
   const Y = 2025, n = daysInYear(Y);
   const mm = Array.from({ length: n }, (_, d) => (d % 11 === 0 ? 12 : d % 3));
   const mean = Array.from({ length: n }, (_, d) => 50 + (d > 0 && (d - 1) % 11 === 0 ? 20 : 0));
@@ -586,13 +582,12 @@ test('bench: a variant that adds members changes the sets it was asked to change
   assert.equal(c.lost, 0, 'and takes none away');
   assert.equal(ring.get('far').set.length, base.get('far').set.length, 'far already had all three — nothing to add');
   assert.equal(c.compared, 1, 'only far can be compared: the gained gauge has no baseline, by construction');
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 // ---------- the product as a whole ----------
 
 test('a second run writes nothing and --check exits clean; a hand-edit makes it list the file', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-idem-'));
+  const tmp = tempDir('precip-idem-');
   const Y = 2025, n = daysInYear(Y);
   const mm = Array.from({ length: n }, (_, d) => d % 17);
   const tree = threeGaugeTree(tmp, [{ mm }, { mm }, { mm }]);
@@ -611,7 +606,6 @@ test('a second run writes nothing and --check exits clean; a hand-edit makes it 
   const dirty = build({ tree, out, check: true, generated: '2026-09-06' });
   assert.deepEqual(dirty.out.diffs, [`differs: g1/${Y}.json`]);
   assert.equal(JSON.parse(readFileSync(p, 'utf8')).mm[3], 999, '--check wrote nothing back');
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 // ---------- the reverse index ----------
@@ -636,7 +630,7 @@ function twoGaugeTree(tmp) {
 }
 
 test('used-by is the sets read backwards: every membership, no other, and in gauge order', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-usedby-'));
+  const tmp = tempDir('precip-usedby-');
   const tree = twoGaugeTree(tmp);
   const out = join(tree, 'precip');
   build({ tree, out, generated: '2026-09-06' });
@@ -675,11 +669,10 @@ test('used-by is the sets read backwards: every membership, no other, and in gau
   writeFileSync(join(dir, 'r9.json'), '[]');
   build({ tree, out, generated: '2026-09-06' });
   assert.equal(existsSync(join(dir, 'r9.json')), false, 'a rain gauge that left the sets loses its file');
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 test('a gauge that falls below three rain gauges loses its files, it does not keep stale ones', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-prune-'));
+  const tmp = tempDir('precip-prune-');
   const Y = 2025, n = daysInYear(Y);
   const mm = Array(n).fill(3);
   const tree = threeGaugeTree(tmp, [{ mm }, { mm }, { mm }]);
@@ -696,11 +689,10 @@ test('a gauge that falls below three rain gauges loses its files, it does not ke
   // "in reach", not "upstream": since rule version 2 a member can also be a
   // neighbour inside the 15 km ring or a knn-floor fill
   assert.match(ix.gauges.g1.why, /only 2 rain gauges in reach/);
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 test('the manifest gains a precip block naming every receiving gauge and the rule counts', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-manifest-'));
+  const tmp = tempDir('precip-manifest-');
   const Y = 2025, n = daysInYear(Y);
   const mm = Array(n).fill(2);
   const tree = threeGaugeTree(tmp, [{ mm }, { mm }, { mm }]);
@@ -710,11 +702,10 @@ test('the manifest gains a precip block naming every receiving gauge and the rul
   assert.equal(m.counts.precip, 1);
   assert.equal(m.coverage.precip.receivingNodes, 1);
   assert.equal(m.schema, 1, 'the collector fields survive the patch');
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 test('response.json is written even when it cannot be computed — a 404 would be a lie', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-resp-'));
+  const tmp = tempDir('precip-resp-');
   const Y = 2025, n = daysInYear(Y);
   const mm = Array(n).fill(null); mm[0] = 5;
   const tree = threeGaugeTree(tmp, [{ mm }, { mm }, { mm }]);
@@ -722,11 +713,10 @@ test('response.json is written even when it cannot be computed — a 404 would b
   const r = JSON.parse(readFileSync(join(tree, 'precip', 'g1', 'response.json'), 'utf8'));
   assert.equal(r.peakLag, null);
   assert.ok(r.reason, 'and it says why');
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 test('overview: the right edge is the mirror’s newest rain day, not the clock', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-ov-'));
+  const tmp = tempDir('precip-ov-');
   const Y = 2025, n = daysInYear(Y);
   const mm = Array(n).fill(null);
   for (let d = 0; d < 100; d++) mm[d] = 4;          // the series stops on day index 99
@@ -740,11 +730,10 @@ test('overview: the right edge is the mirror’s newest rain day, not the clock'
   assert.equal(ov.basins[0].sum7, 28, 'seven days of 4 mm');
   assert.equal(ov.basins[0].n7, 7);
   assert.equal(ov.sourceExportAt, '2026-09-06T19:03:54.000Z');
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 test('a basin without a river is null, not the empty string the map would try to link', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'precip-emscher-'));
+  const tmp = tempDir('precip-emscher-');
   const Y = 2025, n = daysInYear(Y);
   const mm = Array(n).fill(1);
   const tree = writeTree(join(tmp, 'nrw'), {
@@ -769,7 +758,6 @@ test('a basin without a river is null, not the empty string the map would try to
   assert.deepEqual(b2.mm.filter(v => v != null), [], 'one rain gauge never reaches the floor of three');
   assert.equal(b2.sum7, null);
   assert.equal(b2.n7, 0);
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 // ---------- small helpers that carry weight ----------

@@ -11,9 +11,9 @@
 //      so the REST tail was folded back over the validated ZIP values
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmp } from './temp-dir.mjs';
 import { PLAUSIBLE_MIN_CM as RIVER_MIN_CM, PLAUSIBLE_MAX_CM as RIVER_MAX_CM }
   from '../scripts/build-river-totals.mjs';
 
@@ -29,7 +29,6 @@ const {
   failureVerdict, reportRunOutcome, hasLongArchive, recordArchiveEvidence,
 } = await import('../scripts/fetch-wsv-archive.mjs');
 
-const tmp = prefix => mkdtempSync(join(tmpdir(), prefix));
 const doy = (y, m, d) => Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5);
 
 // ---------- 1. sentinel filter ----------

@@ -9,10 +9,10 @@
 //      (N1 red)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { tmp } from './temp-dir.mjs';
 import { condenseHires, dayMin, stepOf, tier2Series, seriesHasValues, dayOf, readRawDir, readSha256Sums,
   classifyFailure, fetchBulk, fetchJson, missingTables, mergeDaily, upsertGaugeDays, PRODUCTS } from '../scripts/fetch-nrw-archive.mjs';
 
@@ -70,7 +70,7 @@ test('HTTP status from either fetch path: 5xx is a source outage, 4xx is a pipel
 });
 
 test('readRawDir: a seed with SHA256SUMS is checked, a tampered file refuses to replay', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'nrw-seed-'));
+  const dir = tmp('nrw-seed-');
   const files = { 'stations.json': '[]', 'pegeldaten.zip': 'p', 'niederschlagsdaten.zip': 'n', 'temperaturdaten.zip': 't' };
   for (const [n, c] of Object.entries(files)) writeFileSync(join(dir, n), c);
   // as `shasum -a 256 "$D"/*` wrote the real one: hash, two spaces, the path as the writer's cwd spelled it
@@ -223,13 +223,11 @@ test('mergeDaily: a revised day value retires the stored derived min, an unchang
 });
 
 test('upsertGaugeDays: the bulk pass retires a stored min whose day mean the source revised', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'nrw-gdays-'));
-  try {
-    const col = vals => { const a = Array(365).fill(null); for (const [d, v] of Object.entries(vals)) a[d] = v; return a; };
-    writeFileSync(join(dir, '2025.json'), JSON.stringify({ id: 'g', y: 2025, min: col({ 0: 24.6, 1: 24.4 }),
-      mean: col({ 0: 25.04, 1: 24.65 }), max: col({ 0: 26.6, 1: 24.8 }), n: col({ 0: 96, 1: 96 }), acc: {} }));
-    upsertGaugeDays(dir, 'g', new Map([[2025, { y: 2025, mean: col({ 0: 24.25, 1: 24.65 }), max: col({ 0: 25, 1: 24.8 }) }]]));
-    const out = JSON.parse(readFileSync(join(dir, '2025.json'), 'utf8'));
-    assert.deepEqual(out.min.slice(0, 2), [null, 24.4]);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const dir = tmp('nrw-gdays-');
+  const col = vals => { const a = Array(365).fill(null); for (const [d, v] of Object.entries(vals)) a[d] = v; return a; };
+  writeFileSync(join(dir, '2025.json'), JSON.stringify({ id: 'g', y: 2025, min: col({ 0: 24.6, 1: 24.4 }),
+    mean: col({ 0: 25.04, 1: 24.65 }), max: col({ 0: 26.6, 1: 24.8 }), n: col({ 0: 96, 1: 96 }), acc: {} }));
+  upsertGaugeDays(dir, 'g', new Map([[2025, { y: 2025, mean: col({ 0: 24.25, 1: 24.65 }), max: col({ 0: 25, 1: 24.8 }) }]]));
+  const out = JSON.parse(readFileSync(join(dir, '2025.json'), 'utf8'));
+  assert.deepEqual(out.min.slice(0, 2), [null, 24.4]);
 });

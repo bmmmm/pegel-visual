@@ -3,19 +3,15 @@
 // The fixture is BONN's real 2025 tail as the archive branch held it on
 // 2026-09-24 (Dec 30 172/178, Dec 31 172/172); a live probe that day healed
 // it to 168/172.
-import test, { after } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { tmp } from './temp-dir.mjs';
 import { flattenedYears, healStation } from '../scripts/heal-dec31.mjs';
 import { daysInYear } from '../scripts/fetch-wsv-archive.mjs';
-
-const scratch = [];
-const tmp = prefix => { const d = mkdtempSync(join(tmpdir(), prefix)); scratch.push(d); return d; };
-after(() => { for (const d of scratch) rmSync(d, { recursive: true, force: true }); });
 
 // a closed year with a real span on every day, then the tail overridden
 const year = (y, tail = {}) => {

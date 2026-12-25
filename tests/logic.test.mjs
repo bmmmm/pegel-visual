@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp } from './temp-dir.mjs';
 import { loadApp } from './extract.mjs';
 
 // builds a real (minimal) ZIP: local headers + central directory + EOCD —
@@ -543,10 +545,7 @@ test('archive script: condense folds measurements into daily MEZ min/max', async
 
 test('archive script: buildManifest marks year ranges and none-stations', async () => {
   const { buildManifest } = await import('../scripts/fetch-wsv-archive.mjs');
-  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const out = mkdtempSync(join(tmpdir(), 'pegel-manifest-'));
+  const out = tmp('pegel-manifest-');
   mkdirSync(join(out, 'uuid-a'));
   // from/to now derive from the closed.json bundle + current.json, not filenames;
   // 2020 has one missing day (both null) so it shows up as a gap count
@@ -571,10 +570,7 @@ test('archive script: buildManifest marks year ranges and none-stations', async 
 
 test('archive script: buildManifest carries a station meta.json source into the manifest', async () => {
   const { buildManifest } = await import('../scripts/fetch-wsv-archive.mjs');
-  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const out = mkdtempSync(join(tmpdir(), 'pegel-src-'));
+  const out = tmp('pegel-src-');
   mkdirSync(join(out, 'uuid-r'));
   writeFileSync(join(out, 'uuid-r', 'closed.json'), JSON.stringify([{ y: 1990, min: [5], max: [9] }]));
   writeFileSync(join(out, 'uuid-r', 'meta.json'), JSON.stringify({ name: 'LOBITH', source: 'Rijkswaterstaat' }));
@@ -609,10 +605,7 @@ test('loadRepoArchive: a manifest none-entry skips archive fetches and flags the
 // the client unedited — producer and consumer meet exactly once, here.
 test('manifest seam: a REST-only gauge survives buildManifest and reaches the client as rest-only', async () => {
   const { buildManifest } = await import('../scripts/fetch-wsv-archive.mjs');
-  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const out = mkdtempSync(join(tmpdir(), 'pegel-seam-'));
+  const out = tmp('pegel-seam-');
   const year = new Date(NOON).getUTCFullYear();
   const days = 365 + (((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0) ? 1 : 0);
 
@@ -821,7 +814,9 @@ test("rws adapter: fetchStation unions a gauge's multiple codes per day", async 
     const code = JSON.parse(opts.body).Locatie.Code;
     return { status: 200, json: async () => ({ Succesvol: true, WaarnemingenLijst: [{ MetingenLijst: byCode[code] || [] }] }) };
   };
-  const { years } = await fetchStation({ code: 'live', histCodes: ['hist'], offsetCm: 0 }, 2024, 2024, fake);
+  const waits = [];
+  const { years } = await fetchStation({ code: 'live', histCodes: ['hist'], offsetCm: 0 }, 2024, 2024, fake, ms => waits.push(ms));
+  assert.deepEqual(waits, [1200, 1200], 'throttle both codes');
   const y = years.get(2024);
   assert.equal(y.max[1], 500, 'Jan 2 unions both codes → higher value wins');
   assert.equal(y.min[1], 300, 'Jan 2 lower value across both codes');
@@ -830,10 +825,7 @@ test("rws adapter: fetchStation unions a gauge's multiple codes per day", async 
 
 test('rws adapter: updateManifest upserts source, leaves WSV entries intact', async () => {
   const { updateManifest } = await import('../scripts/fetch-rws-archive.mjs');
-  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const out = mkdtempSync(join(tmpdir(), 'pegel-rws-'));
+  const out = tmp('pegel-rws-');
   writeFileSync(join(out, 'manifest.json'), JSON.stringify({ generated: 'x', stations: {
     'wsv-1': { n: 'BONN', w: 'RHEIN', from: 2000, to: 2025 } } }));
   mkdirSync(join(out, 'rws-1'));
@@ -860,8 +852,7 @@ function runWithClock(nowIso, code) {
 test('archive script: January --current run freezes the completed year', () => {
   const out = runWithClock('2027-01-03T04:23:00Z', `
     import { currentRunPlan, condense, writeStation } from './scripts/fetch-wsv-archive.mjs';
-    import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
-    import { tmpdir } from 'node:os';
+    import { readdirSync, readFileSync } from 'node:fs';
     import { join } from 'node:path';
     const plan = currentRunPlan();
     const measurements = [
@@ -870,7 +861,7 @@ test('archive script: January --current run freezes the completed year', () => {
       { timestamp: '2027-01-01T00:15:00+01:00', value: 261 },
       { timestamp: '2027-01-02T12:00:00+01:00', value: 270 },
     ];
-    const dir = mkdtempSync(join(tmpdir(), 'pegel-jan-'));
+    const dir = ${JSON.stringify(tmp('pegel-jan-'))};
     // 2026 is what graduateCompletedYear claims after a successful freeze —
     // the plan itself no longer carries a fetchedThrough
     writeStation(dir, 'BONN', condense(measurements), plan.startYear, 2026);
@@ -901,10 +892,7 @@ test('archive script: mid-year --current run touches only the running year', () 
 
 test('archive script: a backfill folds every completed year into one closed.json bundle', async () => {
   const { writeStation, condense } = await import('../scripts/fetch-wsv-archive.mjs');
-  const { mkdtempSync, readdirSync, readFileSync, existsSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const dir = mkdtempSync(join(tmpdir(), 'pegel-bundle-'));
+  const dir = tmp('pegel-bundle-');
   // three past years, out of chronological order in the source measurements
   const years = condense([
     { timestamp: '2011-06-01T12:00:00+01:00', value: 111 },
@@ -920,11 +908,8 @@ test('archive script: a backfill folds every completed year into one closed.json
 
 test('archive script: monthly --current upserts into current.json, closed.json untouched', async () => {
   const { writeStation, condense } = await import('../scripts/fetch-wsv-archive.mjs');
-  const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
   const Y = new Date().getUTCFullYear(); // writeStation's running year (real clock)
-  const dir = mkdtempSync(join(tmpdir(), 'pegel-cur-'));
+  const dir = tmp('pegel-cur-');
   // an immutable closed bundle already on disk, plus a partial running year
   const closedBefore = JSON.stringify([{ y: 2000, min: [50], max: [60] }]);
   writeFileSync(join(dir, 'closed.json'), closedBefore);
@@ -945,10 +930,9 @@ test('archive script: monthly --current upserts into current.json, closed.json u
 test('archive script: the January freeze graduates a pre-accumulated current.json into the bundle', () => {
   const out = runWithClock('2027-01-03T04:23:00Z', `
     import { writeStation, condense } from './scripts/fetch-wsv-archive.mjs';
-    import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
-    import { tmpdir } from 'node:os';
+    import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
     import { join } from 'node:path';
-    const dir = mkdtempSync(join(tmpdir(), 'pegel-freeze-'));
+    const dir = ${JSON.stringify(tmp('pegel-freeze-'))};
     // current.json holds 2026, accumulated month by month all year (summer day set)
     const acc = { y: 2026, min: Array(365).fill(null), max: Array(365).fill(null) };
     acc.min[180] = 42; acc.max[180] = 88; // a July value only this file has
@@ -1404,8 +1388,7 @@ test('buildReportUrl: small reports pass through untrimmed', () => {
   assert.ok(!body.includes('[trimmed]'), 'nothing needed trimming at this size');
 });
 
-test('pages stamp: only the APP_COMMIT const line carries the __COMMIT__ literal', async () => {
-  const { readFileSync } = await import('node:fs');
+test('pages stamp: only the APP_COMMIT const line carries the __COMMIT__ literal', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const lines = html.split('\n').filter(l => l.includes('__COMMIT__'));
   assert.equal(lines.length, 1, 'the pages sed stamps every matching line — a second literal turns the dev guard always-true');
@@ -1414,10 +1397,7 @@ test('pages stamp: only the APP_COMMIT const line carries the __COMMIT__ literal
 
 test('archive script: January freeze prefers ZIP days, REST fills only ZIP gaps', async () => {
   const { freezeFromZip } = await import('../scripts/fetch-wsv-archive.mjs');
-  const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const dir = mkdtempSync(join(tmpdir(), 'pegel-freeze-'));
+  const dir = tmp('pegel-freeze-');
   const n = 365; // 2026
   const cur = { y: 2026, min: Array(n).fill(null), max: Array(n).fill(null) };
   cur.min[10] = 80; cur.max[10] = 300; // monthly snapshot caught a since-corrected spike
@@ -1436,14 +1416,11 @@ test('archive script: January freeze prefers ZIP days, REST fills only ZIP gaps'
 
 test('archive script: ZIP freeze skips without fetching and fails loudly without clobbering', async () => {
   const { freezeFromZip } = await import('../scripts/fetch-wsv-archive.mjs');
-  const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
   // no current.json -> nothing to freeze, the ZIP endpoint must not even be hit
-  const empty = mkdtempSync(join(tmpdir(), 'pegel-freeze-skip-'));
+  const empty = tmp('pegel-freeze-skip-');
   assert.equal(await freezeFromZip(empty, 'u', 2026, async () => { throw new Error('must not fetch'); }), false);
   // ZIP path down -> throws (caller falls back), REST accumulation left untouched
-  const dir = mkdtempSync(join(tmpdir(), 'pegel-freeze-fail-'));
+  const dir = tmp('pegel-freeze-fail-');
   const cur = { y: 2026, min: [100], max: [110] };
   writeFileSync(join(dir, 'current.json'), JSON.stringify(cur));
   await assert.rejects(
@@ -1457,21 +1434,18 @@ test('archive script: ZIP freeze skips without fetching and fails loudly without
 
 test("archive script: a --current run leaves meta.fetchedFrom untouched (regression: collided with the gap sweep's resumability check)", async () => {
   const { writeStation, condense } = await import('../scripts/fetch-wsv-archive.mjs');
-  const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
   const Y = new Date().getUTCFullYear();
   const fresh = condense([{ timestamp: `${Y}-03-01T12:00:00+01:00`, value: 100 }]);
   // a station whose backfill finished long ago but predates the fetchedFrom field
   // (exactly the state every seeded/migrated station is in on disk today)
-  const dir = mkdtempSync(join(tmpdir(), 'pegel-cur-meta-'));
+  const dir = tmp('pegel-cur-meta-');
   writeFileSync(join(dir, 'meta.json'), JSON.stringify({ name: 'BONN', fetchedThrough: Y - 1 }));
   writeStation(dir, 'BONN', fresh, null, 0); // the CURRENT_ONLY call shape: no backfill claim, no fetchedThrough claim
   const meta = JSON.parse(readFileSync(join(dir, 'meta.json')));
   assert.equal(meta.fetchedFrom, undefined, 'a --current run has no backfill-start claim to make');
   assert.equal(meta.fetchedThrough, Y - 1, 'unaffected');
   // a station whose backfill DID record fetchedFrom must keep it across --current runs too
-  const dir2 = mkdtempSync(join(tmpdir(), 'pegel-cur-meta-2-'));
+  const dir2 = tmp('pegel-cur-meta-2-');
   writeFileSync(join(dir2, 'meta.json'), JSON.stringify({ name: 'BONN', fetchedFrom: 2000, fetchedThrough: Y - 1 }));
   writeStation(dir2, 'BONN', fresh, null, 0);
   const meta2 = JSON.parse(readFileSync(join(dir2, 'meta.json')));
@@ -3554,8 +3528,7 @@ test('total chrome: the plate owns the zoom trail', () => {
 
 // ---------- plate helpers (display redesign, stage 0) ----------
 
-test('harness guard: index.html holds exactly one bare script block', async () => {
-  const { readFileSync } = await import('node:fs');
+test('harness guard: index.html holds exactly one bare script block', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   // the loader regex-extracts the first <script>…</script>; a renderer that
   // ever emits the literal closing tag would silently truncate the suite's

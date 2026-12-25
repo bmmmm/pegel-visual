@@ -1,23 +1,19 @@
 // scripts/dispatch-pages.sh — the deploy dispatch after a data push. `gh` is a
 // shim that logs its calls: the first $FAILS dispatches answer like GitHub did
 // on 2026-12-11, and `gh run list` reports $RUNS runs since the start.
-import test, { after } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { tmp } from './temp-dir.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/dispatch-pages.sh', import.meta.url));
 const WORKFLOWS = fileURLToPath(new URL('../.github/workflows/', import.meta.url));
 
-const scratch = [];
-after(() => { for (const d of scratch) rmSync(d, { recursive: true, force: true }); });
-
 function run({ fails = 0, runs = '0' } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'dispatch-'));
-  scratch.push(dir);
+  const dir = tmp('dispatch-');
   const log = join(dir, 'calls');
   writeFileSync(log, '');
   writeFileSync(join(dir, 'gh'), `#!/bin/sh
