@@ -7389,3 +7389,28 @@ test('net: loadNet gives the drawing real readings, and one broken gauge costs o
     assert.match(v.summary, /10 of 10 gauges with an alert ladder stand at an alert stage, the highest MS3\./);
   });
 });
+
+test('the years overlay key prints its marks in the unit of the gauge, not rounded to whole metres', () => {
+  const app = loadApp({ now: JULY, search: '?station=WALTROP&view=years' });
+  // one reading a day in metres, 56.00 … 56.99, so the mark lies inside the record
+  app.run(`state.archive = Array.from({ length: 900 }, (_, i) =>
+    [Date.UTC(2024, 0, 1) + i * 864e5, 56 + (i % 100) / 100]); histCache = null;`);
+  const html = app.run(`(() => {
+    state.info = { water: { shortname: 'DHK' }, km: 2.144, latitude: 51.64, longitude: 7.38 };
+    state.gauge = { unit: 'm+NN', currentMeasurement: { value: 56.54, timestamp: ${JULY} },
+      characteristicValues: [{ shortname: 'MHW', value: 56.54 }] };
+    return renderYearsOverlay(yearsViewModel());
+  })()`);
+  assert.match(html, /MHW 56\.54/);
+});
+
+test('the level line over the rain bars spans a metre gauge instead of lying flat', () => {
+  const app = loadApp();
+  const ys = app.run(`(() => {
+    state.gauge = { unit: 'm+NN' };
+    const chart = precipBarChart([{ mm: 1 }, { mm: 2 }], {
+      maxCol: 2, cls: 'precip', levelRow: true, level: { lo: 56.5, hi: 56.6 }, lvl: [56.5, 56.6], aria: 'x' });
+    return chart.match(/class="pr-level" points="([^"]+)"/)[1].split(' ').map(p => +p.split(',')[1]);
+  })()`);
+  assert.ok(ys[0] - ys[1] > 10, `0.1 m of rise is visible: y ${ys.join(' → ')}`);
+});
