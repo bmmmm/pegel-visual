@@ -477,17 +477,17 @@ def test_the_control_arm_is_far_from_the_window_it_replaces():
     shares 377 of its 384 days. Measured on seed 7 before the fix: 2 of 48
     windows within one step, 6 within three."""
     rows = np.arange(48)[:, None] * np.ones((1, 4))
-    out = backtest._deranged(rows, backtest.MIN_SHUFFLE_DISTANCE)
+    out = backtest._deranged(rows)
     moved = np.minimum(np.abs(out[:, 0] - np.arange(48)), 48 - np.abs(out[:, 0] - np.arange(48)))
-    assert moved.min() >= backtest.MIN_SHUFFLE_DISTANCE, f"closest window moved only {moved.min()} origins"
+    assert moved.min() >= TH["R5_control_shift_min"], f"closest window moved only {moved.min()} origins"
     assert moved.min() == 24, "a half-cycle moves every window the same maximal distance"
     # deterministic, so two runs of the same arm reproduce
-    assert np.array_equal(out, backtest._deranged(rows, backtest.MIN_SHUFFLE_DISTANCE))
+    assert np.array_equal(out, backtest._deranged(rows))
     # a run too short for the distance still runs (one short station must not
     # orphan a whole model run) — but it SAYS how far it moved, and the gate
     # voids a control that came too close
     short = np.arange(3)[:, None] * np.ones((1, 2))
-    assert backtest._deranged(short, 8).shape == short.shape
+    assert backtest._deranged(short).shape == short.shape
     assert backtest.control_shift(3) == 1 and backtest.control_shift(48) == 24
 
 

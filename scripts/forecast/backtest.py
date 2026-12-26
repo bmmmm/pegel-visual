@@ -202,13 +202,7 @@ def backtest_seasonal_station(uuid: str, archive: Path, target: str, model, prot
 
 # ---------- the NRW rain experiment ----------
 
-# how far a control window's covariate must come from, in ORIGINS. At step 7 a
-# distance of 8 means at least 56 days apart: two 384-day windows then share at
-# most 328 of their days, and none of the recent ones a lag-1 response lives on.
-MIN_SHUFFLE_DISTANCE = 8
-
-
-def _deranged(rows: np.ndarray, min_dist: int) -> np.ndarray:
+def _deranged(rows: np.ndarray) -> np.ndarray:
     """Every row gets the row half the run away — a HALF-CYCLE, not a shuffle.
 
     A random derangement does not do this job: at n = 48 no permutation with a
@@ -227,8 +221,7 @@ def _deranged(rows: np.ndarray, min_dist: int) -> np.ndarray:
 
 
 def control_shift(n: int) -> int:
-    """How far _deranged moves every window, in origins. `min_dist` above was
-    passed and never read (audit 2026-09-09): at n = 3 the half-cycle is a
+    """How far _deranged moves every window, in origins. At n = 3 the half-cycle is a
     one-origin shift — the rain of seven days earlier, the case the docstring
     calls unfit. Raising here would abort a whole model run at the one short
     station and orphan every .npz before it; instead the shift is WRITTEN into
@@ -351,7 +344,7 @@ def backtest_nrw_station(no: str, tree: Path, model, proto: dict, arm: str, log)
                 # which shares 377 of its 384 days. Measured on seed 7: 2 of 48
                 # windows landed within one step and 6 within three. The control
                 # has to be far in ORIGIN, not merely different.
-                arm_cov = _deranged(arm_cov, MIN_SHUFFLE_DISTANCE)
+                arm_cov = _deranged(arm_cov)
             past_only = arm_cov
         t0 = time.time()
         pt, q = run_model(model, test_ctx, H, model.config["per_core_batch_size"], log, past_only=past_only)
@@ -526,7 +519,7 @@ def main(argv=None) -> int:
             # the arm that actually ran, shuffle included: repeating the plain
             # covariate would prove the wrong path reproduces
             if arm == "shuffled":
-                cv = _deranged(cv, MIN_SHUFFLE_DISTANCE)
+                cv = _deranged(cv)
             po = None if arm == "plain" else cv
             a1 = tfm.forecast_batch(model, ctx, proto["horizon"], po)
             a2 = tfm.forecast_batch(model, ctx, proto["horizon"], po)
