@@ -1923,8 +1923,8 @@ const wsvArchiveLink = document.getElementById('wsv-archive-link');
 
 // the query string (with leading ?) for the current mode's canonical deep link —
 // the same value each apply*Chrome function below puts on the station-link href,
-// factored out so the share handler can reuse it instead of hard-coding ?station=
-// (which used to silently share the gauge even from ?total, ?rising, ?rivers, …)
+// shared with the share handler: a hard-coded ?station= would share the gauge from
+// ?total, ?rising, ?rivers, …
 function currentModeQuery() {
   if (mode === 'river') return '?river=' + encodeURIComponent(state.river) + viewSuffix();
   if (mode === 'rivers') return '?rivers' + viewSuffix();
@@ -1945,8 +1945,7 @@ function totalScope(ov) {
   return `${MONTH_ABBR[totalMonth]} ${totalYear}` + (totalDay != null ? ` · ${totalDay}` : '');
 }
 
-// The tab title, the permalink's text and its label, per mode. Six copies of
-// the same four lines used to carry these; only the three expressions differ.
+// The tab title, the permalink's text and its label, per mode.
 const MODE_CHROME = {
   station: { title: () => 'PEGEL://' + station, link: () => '?station=' + station + viewSuffix(), label: 'station link:' },
   river: { title: () => 'PEGEL://' + waterLabel(state.river), link: () => '?river=' + state.river + viewSuffix(), label: 'river link:' },
@@ -2173,7 +2172,7 @@ function screenSummary() {
     trend <= -TREND_FLAT ? `, falling ${Math.abs(trend).toFixed(1)} cm per hour` : ', steady';
   const km = state.info.km != null ? `, km ${state.info.km}` : '';
   const wtTxt = state.wt != null ? `, water ${state.wt.toFixed(1)} °C` : '';
-  // the sparkline's "is this unusual?" line is drawn into the grid, which the
+  // the "is this unusual?" line sits on the plate, which the
   // aria-label replaces — so it has to be spelled out here too, or it reaches
   // sighted readers only
   const u = unusualNow();
@@ -3373,7 +3372,7 @@ clearBtn.addEventListener('click', () => {
   }
 });
 
-// ---------- grid helpers ----------
+// ---------- markup helpers ----------
 
 function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
@@ -3672,9 +3671,7 @@ const T = {
   yearsHeat: 'MONTHLY HEAT',
   yearsHeatCap: 'monthly mean water level by year',
   yearsHint: 'Pick a month cell for its hard numbers.',
-  // one sentence, two plates (history + years). It used to be a T entry here
-  // and a byte-identical inline literal in historyViewModel; a mark that means
-  // the same thing in two places has to change in one.
+  // one sentence, two plates (history + years)
   noArchive: 'WSV keeps no multi-year archive for this gauge',
   yearsGrows: 'The local archive also grows with every visit.',
   yearsRange: 'LONG-TERM MONTHLY RANGE',
@@ -3692,9 +3689,8 @@ const T = {
   netTabTitle: 'the basin’s gauges and how they drain into one another',
   netSub: 'every gauge in the BASIN — the profile above lists only the gauges on the river itself',
   netAxis: 'x = distance to the basin mouth, mouth on the right · y = one track per watercourse',
-  // "derives nothing" was false and sat 40 characters from the sentence that
-  // contradicted it: the EDGES are delivered, the x positions are this
-  // drawing's own sum along them (review, 2026-09-10)
+  // never claim "derives nothing": the EDGES are delivered, the x positions
+  // are this drawing's own sum along them
   netDelivered: 'The mirror delivers the downstream neighbour of each gauge; this drawing joins those edges and invents none of its own. An elbow is a confluence.',
   netDistNote: 'Distance is accumulated along that delivered chain: a tributary hangs at the gauge below its mouth, not at a surveyed river km.',
   netApproxNote: 'A distance the file delivers for the gauge itself prints bare; one this drawing summed across a confluence prints with a ≈. Only the bare ones are river kilometres anybody measured.',
@@ -3877,8 +3873,8 @@ function plateWidth() {
   return (m && m.clientWidth) || document.documentElement.clientWidth || 1200;
 }
 
-// The only JS-visible width decision left once COLS dies: a handful of genuine
-// content choices (tick counts, label caps). Everything cosmetic is CSS.
+// Width decides only content choices here (tick counts, label caps); everything
+// cosmetic is CSS.
 function plateDensity() { return plateWidth() < 544 ? 'narrow' : 'wide'; }
 
 // Data density for the history chart: ~1 bucket per 3 CSS px, clamped so a
@@ -3949,10 +3945,6 @@ function moonPhase() {
   const cycles = (jd - 2451550.1) / 29.530588853;
   return ((cycles % 1) + 1) % 1;
 }
-
-// the current moon phase as a 3-row, 5-column glyph drawn through putCell(row,
-// col, text, cls) — callers pass a guarded putter so the moon never overwrites
-// content. Northern-hemisphere orientation: waxing lights up the right side.
 
 function trendPerHour() {
   // a feed that publishes one value a day has no six-hour slope; its loader
@@ -4145,8 +4137,7 @@ const flowFrac = (km, kmMin, kmSpan, lowKmDown) => {
 // ---------- station live view: the survey plate ----------
 
 // Pure: everything the scene draws, in fractions of the chart box (0 = top,
-// 1 = bed line). No characters, no columns — the drawing is SVG, so a mark
-// sits exactly where its value is instead of rounding onto a text row.
+// 1 = bed line).
 function sceneModel() {
   const value = state.gauge.currentMeasurement.value;
   const mhw = charValue('MHW'), mw = charValue('MW'), mnw = charValue('MNW');
@@ -4357,8 +4348,8 @@ function renderScene(vm) {
     ' class="scene" preserveAspectRatio="none" role="img"');
 }
 
-// a real terminator path, driven by the same moonPhase() the favicon uses —
-// a genuine upgrade on the character glyph
+// a real terminator path, driven by the same moonPhase() the favicon uses.
+// Northern-hemisphere orientation: waxing lights up the right side.
 function renderMoon(cx, cy, r, phase) {
   const lit = phase <= 0.5 ? 1 - phase * 4 : (phase - 0.5) * 4 - 1; // +1 full … -1 new
   const sweep = phase <= 0.5 ? 1 : 0;
@@ -4569,10 +4560,9 @@ const marksAreStages = marks => marks.length > 0 && marks.every(m => /^MS[1-3]$/
 // ---------- plate controls ----------
 
 // Every control that steers a plate is drawn ON the plate, in a row directly
-// under the mark it changes. They used to live in one bar past the prompt, a
-// full screen below the chart they moved — the reader had to remember which
-// drawing a chip belonged to. One helper, so the range chips, the view tabs and
-// the year pager are the same object with the same tap target.
+// under the mark it changes, so nobody has to remember which drawing a chip
+// belongs to. One helper, so the range chips, the view tabs and the year pager
+// are the same object with the same tap target.
 // items, in order: { t: nav target, label, on?, title? } is a chip,
 // { lbl } a dim word that groups the chips after it, { val } the value a pair of
 // pager chips is stepping — it is a readout, not a target, so it is not a link
@@ -4839,11 +4829,8 @@ function precipViewModel() {
     n: p.n, km2: meta.km2 ?? null, nUpstream: meta.nUpstream || 0,
     align: meta.align || '', unit: gaugeUnit(),
     // HOW each member got in, straight off the product's own `set[].via`/`km`.
-    // The builder writes those precisely so a fallback cannot pass for a
-    // measurement — and until 2026-09-08 the plate read neither, so the key
-    // promised "every gauge within 15 km" while the knn floor was quietly
-    // reaching to 29 km on 28 gauges. A field the display never reads is not a
-    // safeguard, it is a comment in a JSON file.
+    // The builder writes those so a fallback cannot pass for a measurement: a
+    // key that says "within 15 km" has to say where the knn floor reached past it.
     ...viaSummary(meta.set),
     // …and WHICH gauges they are. Same list, same words, one row each.
     set: precipSetViewModel(meta.set),
@@ -5205,8 +5192,8 @@ function renderResponse(r) {
     r.lags.map(l => `<span>${l.lag}</span>`).join('') + '</div>';
   // the sign is read, not assumed: the rise is a median over events of the
   // level change a fixed number of days after each rain day, so a falling
-  // catchment prints a minus. (Until 2026-09-10 it was a median of per-event
-  // MAXIMA over four days, which is positive on pure noise — audit A3.)
+  // catchment prints a minus. (A median of per-event MAXIMA over several days
+  // would be positive on pure noise.)
   const when = r.lagDays != null
     ? T.respRiseAfter.replace('{d}', `${r.lagDays} ${plural(r.lagDays, 'day')}`)
     : `${T.respPeakAt} ${r.peakLag}`;
@@ -5505,8 +5492,8 @@ function stationViewModel() {
 }
 
 // "342 cm is higher than 91 % of all days recorded here since 1999. For an
-// August day that is 74 cm above the usual 268 cm." — the terse mono line the
-// old grid printed stays underneath it, for the people who read that fluently.
+// August day that is 74 cm above the usual 268 cm." — the terse mono line stays
+// underneath it, for the people who read that fluently.
 function insightSentence(u, value) {
   if (!u) return null;
   // say it from whichever end is the short one: "higher than 1 %" is true of a
@@ -5967,9 +5954,6 @@ function histStats() {
 }
 
 // sequential: ink density = magnitude (one "hue", light → dark — CVD-proof)
-// (the character heat ramps lived here — replaced by heatBinAbs/heatBinAnom,
-// which return bins the CSS turns into a lightness ramp plus a hatch)
-
 let histMode = 'abs';  // 'abs' | 'anom' — heatmap toggle (D lives inside A)
 // overlay year picked by clicking a heatmap row; null = current. It rides in
 // the URL as ?year=, because picking a year is the same act as picking a range
@@ -6053,7 +6037,6 @@ function unusualText(u, compact) {
 
 // the live reading judged against this station's own archive, or null when there
 // is no archive (or no reading) to judge it by — the line is then simply absent
-// and the grid keeps exactly the height it had before
 function unusualNow() {
   const cur = state.gauge && state.gauge.currentMeasurement;
   if (!cur || !Number.isFinite(cur.value)) return null;
@@ -6064,7 +6047,7 @@ function unusualNow() {
 
 // The heat bins stay a LIGHTNESS ramp (density = magnitude), which is safe by
 // construction. Direction in anomaly mode adds a hatch as its second channel,
-// so meaning never rides on hue alone once the glyphs are gone.
+// so meaning never rides on hue alone.
 const HEAT_BINS = 4;
 function heatBinAbs(v, lo, hi, step = 1) {
   const f = (v - lo) / Math.max(hi - lo, step);
@@ -6211,9 +6194,8 @@ function renderYearsLegend(vm) {
 const CLIM_W = 320, CLIM_H = 110;
 
 // The current year's monthly mark. A month that broke out of the long-term
-// range used to differ from an ordinary one by hue alone — blue above, brown
-// below — so it also carries the direction as a shape now. The legend calls
-// this very function, so the drawing and its key cannot drift.
+// range carries the direction as a shape too, never by hue alone. The legend
+// calls this very function, so the drawing and its key cannot drift.
 function climMark(cls, cx, cy, r = 3) {
   const x = +cx, y = +cy;
   const tri = up => `<path class="cl-dot ${cls}" d="M${x.toFixed(1)} ${(y + (up ? -1 : 1) * r * 1.35).toFixed(1)} ` +
@@ -7660,9 +7642,6 @@ function risingOverview(nowStations, snapshot, nowTs, lookbackDays = 1) {
   return { noBaseline: false, risers, fallers, counts, baselineTs, elapsedDays, lookbackDays };
 }
 
-// (the character-grid renderer for this board lived here — replaced by
-// risingViewModel/renderRising below, the first survey-plate view)
-
 // a shard grows by one slot a day at most — remember every month fetched this
 // session instead of refetching on every board entry or lookback flip
 const risingShardCache = new Map(); // 'YYYY-MM' -> shard
@@ -8274,8 +8253,7 @@ function totalBandSw(p) {
 }
 
 function renderTotalLegend(vm) {
-  // the Δ view draws two marks, not six, but it owes the reader a key just the
-  // same — it used to draw the pattern defs and then name nothing
+  // the Δ view draws two marks, not six, but it owes the reader a key just the same
   if (vm.diff) {
     return plateKey([
       { sw: totalBandSw('rose'), label: T.totalKeyRose },
@@ -8597,8 +8575,7 @@ function switchRiver(name, push = true) {
 // The four global modes — every plate that is not a station or a river —
 // enter the same way: leave the per-station state behind, write the URL,
 // dress the chrome, cross-fade, clear the prompts, stop the poll, then load.
-// Twenty-one lines of that stood in four copies; only what is in this table
-// ever differed. `again` marks the modes whose URL carries plate state (zoom,
+// Only what is in this table differs. `again` marks the modes whose URL carries plate state (zoom,
 // window) that a popstate can move while the mode stays the same.
 const GLOBAL_MODES = {
   rivers: { chrome: applyRiversChrome, query: () => '?rivers',
@@ -9916,8 +9893,7 @@ function setHistory(k, push = true) {
   if (k === historyKey) return;
   historyKey = k;
   // the remembered preference is what the reader CHOSE; the popstate restore
-  // path (push=false) is the URL being replayed, and it used to overwrite a 1Y
-  // habit with 30D on the way back through the history
+  // path (push=false) only replays a URL and must not overwrite it
   if (push) {
     localStorage.setItem(HISTORY_KEY, k);
     // keep shared links reproducing the visible range (the default → no param)
@@ -10034,9 +10010,8 @@ function buildReportSections(note) {
   const archive = [
     `- history range: ${historyKey}`,
     `- points in local archive: ${state.archive.length}`,
-    // the raw state, not a boolean: 'none', 'rest-only' and "manifest still
-    // loading" all used to report `false` here, so a bug report could not say
-    // whether a gauge has no archive or simply had not finished fetching one
+    // the raw state, not a boolean: a bug report has to tell 'none' and
+    // 'rest-only' from a manifest that is still loading
     `- hosted archive: ${state.repoArchive || 'not resolved'}${state.repoArchive === 'available' ? ` (source: ${archiveSource()})` : ''}`,
   ];
 
@@ -10142,9 +10117,8 @@ reportCopyBtn.addEventListener('click', async () => {
 
 // ---------- render ----------
 
-// The screen only swaps when its content actually changed. It mattered more
-// when the grid repainted eight times a second; it still saves a full parse
-// whenever a refresh brings back a reading that has not moved.
+// The screen only swaps when its content actually changed: that saves a full
+// parse whenever a refresh brings back a reading that has not moved.
 let lastScreen = null;
 // the CSS attribute-selector form of a string: only the quote and the
 // backslash need escaping inside "…"
@@ -10322,11 +10296,8 @@ function scheduleRender() {
 function renderNow() { renderQueued = false; render(); }
 
 // A mode or view switch cross-fades the plate. This is the ONE render of that
-// switch: every caller used to scheduleRender() and then hand renderNow to the
-// transition as well, so the plate was built twice — the second time without
-// a DOM write (measured 2026-09-09) — and the frame render swapped the DOM
-// before the transition could capture its "old" snapshot. Draining the queue
-// first makes the render inside the transition the only one. A transition
+// switch: a queued frame render would swap the DOM before the transition could
+// capture its "old" snapshot, so the queue is drained first. A transition
 // aborted by the browser (hidden/unfocused tab) is fine — the update callback
 // still runs, so the render did too; the rejections are swallowed.
 function crossFade() {
@@ -10387,15 +10358,10 @@ if (mode === 'rivers') {
   loadData();
 }
 setInterval(loadWeather, WEATHER_REFRESH_MS);
-// rAF instead of setInterval: the browser pauses it in hidden tabs for free.
-// Under prefers-reduced-motion the scene is static (t = 0) and only redraws
-// when data actually changed, instead of 8x per second.
-// The 8 fps repaint loop is gone: every animation is CSS on transform/opacity
-// now, so the page only re-renders when the DATA changes or the reader acts.
-// Steady state is one render per refresh interval instead of eight per second.
+// No repaint loop: every animation is CSS on transform/opacity, so the page only
+// re-renders when the DATA changes or the reader acts.
 scheduleRender();
-// rAF paused the old loop for free in a hidden tab; the polling intervals need
-// telling. A tab coming back to the front refetches at once rather than showing
+// The polling intervals keep their own time in a hidden tab. A tab coming back to the front refetches at once rather than showing
 // a stale reading until the next tick.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !document.visibilityState) return;
