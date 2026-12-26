@@ -1791,7 +1791,7 @@ const TREND_WINDOW_MS = 6 * 36e5;
 const TREND_MIN_SPAN_MS = 36e5;
 const TREND_FLAT = 0.5; // strictly below this |cm/h| reads as steady, not rising/falling
 // hoisted above its thematic home in the multi-year-statistics section: a boot straight
-// into a deep-linked ?total&y=…&m=… runs applyTotalChrome (and its month name) before
+// into a deep-linked ?total&y=…&m=… runs applyChrome('total') (and its month name) before
 // that section's consts would otherwise exist
 const MONTH_ABBR = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const MONTH_NAME = ['January', 'February', 'March', 'April', 'May', 'June',
@@ -1864,15 +1864,7 @@ function totalSyncFromUrl(p) {
   }
 }
 if (mode === 'total') totalSyncFromUrl(new URLSearchParams(location.search));
-function totalQuery() {
-  const base = totalDiff ? '?total&diff' : '?total';
-  if (totalDay != null) {
-    const iso = `${totalYear}-${String(totalMonth + 1).padStart(2, '0')}-${String(totalDay).padStart(2, '0')}`;
-    return `${base}&y=${totalYear}&d=${iso}`;
-  }
-  if (totalYear != null) return `${base}&y=${totalYear}` + (totalMonth != null ? `&m=${totalMonth + 1}` : '');
-  return base;
-}
+function totalQuery() { return totalHref(totalYear, totalMonth, totalDay); }
 // ?rising lookback: 1 = against the newest daily snapshot ("since yesterday"),
 // 7 = against a week back. A display flip like ?total&diff, URL-synced as the
 // same kind of bare flag so a shared link reproduces the view.
@@ -1892,7 +1884,7 @@ let rainDays = RAIN_DEFAULT;
 // own rather than a row in the finder.
 let rainGaugeNo = null;
 // manifest.rain: <no> -> { n, b, la, lo, from, to, days }. Written by
-// mergeLanukIndex, far below — but declared HERE, because applyRainChrome puts
+// mergeLanukIndex, far below — but declared HERE, because applyChrome('rain') puts
 // the gauge's name in the tab title at boot and a `let` beside its writer would
 // still be in its temporal dead zone at that point.
 let lanukRainIndex = null;
@@ -1935,7 +1927,7 @@ function currentModeQuery() {
 }
 
 // the ?total zoom level as a short label ("ALL", "2024", "MAI 2024", "MAI 2024 · 12") —
-// shared by the tab title (applyTotalChrome, which can run at boot, before `state`
+// shared by the tab title (applyChrome('total'), which can run at boot, before `state`
 // itself exists — hence the optional ov rather than reading state.total directly)
 // and the on-screen header (drawTotal, which always has the overview in hand and
 // passes it, so the richer fromYear→currentYear range shows instead of the fallback)
@@ -1967,11 +1959,6 @@ function applyChrome(m) {
 }
 // river/rivers chrome owns the title and link there — the one guarded entry
 function applyStationChrome() { if (mode === 'station') applyChrome('station'); }
-function applyRiverChrome() { applyChrome('river'); }
-function applyRiversChrome() { applyChrome('rivers'); }
-function applyRisingChrome() { applyChrome('rising'); }
-function applyTotalChrome() { applyChrome('total'); }
-function applyRainChrome() { applyChrome('rain'); }
 
 // river and rivers mode hide the per-station chrome (archive bar, recent chips);
 // the prompt form stays so users can jump back to a station. Every control that
@@ -1984,12 +1971,12 @@ function applyModeChrome() {
   // The one item in it that IS per-station — the WSV download link, which
   // points at one gauge's page — goes away with the recent-gauge chips.
   // …and it points at a WSV page, so a gauge fed from elsewhere hides it too
-  document.getElementById('wsv-archive-item').hidden = !perStation || !!(state.feed && !state.feed.live);
+  document.getElementById('wsv-archive-item').hidden = !perStation || feedIsMirrored();
   // The prompt's decoration is a promise about the feed, so it may not outlive
   // it: a mirrored gauge or river (LANUK is a daily export, no CORS, no live
   // endpoint) is never polled, and "--refresh 300s" would be a plain lie there.
   document.getElementById('cmd-deco').textContent =
-    state.feed && !state.feed.live ? ' --mirror daily' : ' --refresh 300s';
+    feedIsMirrored() ? ' --mirror daily' : ' --refresh 300s';
   if (!perStation) document.getElementById('recent').hidden = true;
   else renderRecent();
   // The app bar's station item doubles as the way back: neither the map nor the
@@ -2043,10 +2030,10 @@ function renderCrumbs() {
   document.getElementById('crumbs').innerHTML = html;
 }
 
-if (mode === 'rivers') applyRiversChrome();
-else if (mode === 'rising') applyRisingChrome();
-else if (mode === 'total') applyTotalChrome();
-else if (mode === 'rain') applyRainChrome();
+if (mode === 'rivers') applyChrome('rivers');
+else if (mode === 'rising') applyChrome('rising');
+else if (mode === 'total') applyChrome('total');
+else if (mode === 'rain') applyChrome('rain');
 else if (mode !== 'river') applyStationChrome();
 
 // live chrome: once data is in, the tab title carries the level + trend, the
@@ -2323,17 +2310,10 @@ function noWaterLevelError(info) {
 const lanukShardCache = new Map(); // "<no>/<y>" -> Promise<shard|null>
 const lanukMetaCache = new Map();  // "<no>" -> Promise<meta|null>
 function lanukShard(no, y) {
-  const key = `${no}/${y}`;
-  if (!lanukShardCache.has(key)) {
-    lanukShardCache.set(key, getJson(`${LANUK_BASE}gauges/${no}/${y}.json`).catch(() => null));
-  }
-  return lanukShardCache.get(key);
+  return cachedJson(lanukShardCache, `${no}/${y}`, `${LANUK_BASE}gauges/${no}/${y}.json`);
 }
 function lanukMeta(no) {
-  if (!lanukMetaCache.has(no)) {
-    lanukMetaCache.set(no, getJson(`${LANUK_BASE}gauges/${no}/meta.json`).catch(() => null));
-  }
-  return lanukMetaCache.get(no);
+  return cachedJson(lanukMetaCache, no, `${LANUK_BASE}gauges/${no}/meta.json`);
 }
 
 // ---------- the rain-field product (nrw/precip/, see scripts/build-nrw-precip.mjs) ----------
@@ -2556,7 +2536,6 @@ function lanukFeed(latest) {
   return {
     name: LANUK,
     live: false,
-    license: 'dl-de/zero-2.0',
     collectedAt: info.generated || null,
     reading: latest ? { text: `daily mean · ${latest.isoDay}`, note: T.lanukReadingNote } : null,
     trend: { perHour: latest ? latest.trend : null, note: T.lanukTrendNote },
@@ -2598,8 +2577,6 @@ async function loadLanukStation(signal = { aborted: false }) {
       down: meta.down ?? null,
       note: meta.note || null,
       dayBoundary: meta.dayBoundary || null,
-      collectedAt: (lanukManifestInfo || {}).generated || null,
-      sourceExportAt: (lanukManifestInfo || {}).sourceExportAt || null,
     };
     state.feed = lanukFeed(latest);
     // a window this feed cannot fill (24H or 3D on one value a day, kept from
@@ -2765,7 +2742,7 @@ async function loadWeather() {
   if (mode !== 'station' || !info || info.latitude == null || info.longitude == null) return;
   // a day-old daily mean under this minute's rain cloud is not garnish, it is
   // a false statement — no weather over a plate that has no live reading
-  if (state.feed && !state.feed.live) return;
+  if (feedIsMirrored()) return;
   const forStation = station; // guard against a mid-flight station switch
   try {
     const d = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${info.latitude}&longitude=${info.longitude}&current=precipitation,snowfall,cloud_cover,wind_speed_10m`);
@@ -3864,8 +3841,6 @@ function navOpen(target, cls = '', extra = '') {
 }
 function navClose(target) { return navHref(target) ? '</a>' : '</button>'; }
 
-function navTo(target) { actOnGridTarget(target); }
-
 // Width, measured where it matters (the plate container). The test harness has
 // no layout, so the stub falls through to documentElement (loadApp's width).
 function plateWidth() {
@@ -4311,8 +4286,6 @@ function renderScene(vm) {
 
   // the surface: one strong line, tiled twice so CSS can drift it seamlessly
   const wave = (y) => {
-    const seg = [];
-    for (let x = 0; x <= SCENE_W * 2; x += 20) seg.push(`${x === 0 ? 'M' : 'Q'}${x} ${y} ${x + 10} ${y}`);
     let d = `M0 ${y}`;
     for (let x = 0; x < SCENE_W * 2; x += 20) d += ` q5 -2.6 10 0 t10 0`;
     return d;
@@ -4638,16 +4611,7 @@ function renderHistory(h) {
   const span = Math.max(max - min, unitStep());
   const X = i => (n > 1 ? (i / (n - 1)) * HIST_W : 0);
   const Y = v => max === min ? HIST_H / 2 : (1 - (v - min) / span) * HIST_H;
-  // Contiguous runs of columns that carry a reading. A column the gauge was
-  // silent through ends the run, so the line stops before the outage and picks
-  // up after it — one unbroken stroke across a four-day silence would be a
-  // drawing of readings that do not exist.
-  const runs = [];
-  for (let i = 0, cur = null; i < n; i++) {
-    if (lo[i] == null) { cur = null; continue; }
-    if (!cur) runs.push(cur = []);
-    cur.push(i);
-  }
+  const runs = columnRuns(n, i => lo[i] != null);
   const parts = [];
   for (const m of h.marks) {
     parts.push(`<line class="href-line" x1="0" y1="${Y(m.cm).toFixed(1)}" x2="${HIST_W}" y2="${Y(m.cm).toFixed(1)}"/>`);
@@ -4702,6 +4666,24 @@ const rainDayISO = n => new Date(n * 864e5).toISOString().slice(0, 10);
 function rainSlot(n) {
   const y = new Date(n * 864e5).getUTCFullYear();
   return { y, i: n - Date.UTC(y, 0, 1) / 864e5 };
+}
+// reads array `arr` of the year shard that holds day `d`
+const shardDay = years => (arr, d) => {
+  const { y, i } = rainSlot(d);
+  const s = years[y];
+  return s && Array.isArray(s[arr]) ? s[arr][i] : undefined;
+};
+
+// the stretches of consecutive columns 0…n-1 that carry a value: a line drawn
+// per run breaks across a silence instead of inventing readings through it
+function columnRuns(n, has) {
+  const runs = [];
+  for (let i = 0, cur = null; i < n; i++) {
+    if (!has(i)) { cur = null; continue; }
+    if (!cur) runs.push(cur = []);
+    cur.push(i);
+  }
+  return runs;
 }
 
 // The right edge is the newest rain day the MIRROR holds, never today: the
@@ -4766,11 +4748,7 @@ function precipViewModel() {
   if (edge == null) return { empty: true, reason: T.precipNoWindow, n: p.n, label: preset.label };
 
   const meta = p.meta || {};
-  const at = (arr, d) => {
-    const { y, i } = rainSlot(d);
-    const s = p.years[y];
-    return s && Array.isArray(s[arr]) ? s[arr][i] : undefined;
-  };
+  const at = shardDay(p.years);
   // The oldest day the MIRROR holds, not the oldest day its shards span: a year
   // file starts on January 1 whatever the source window does, and drawing those
   // leading nulls as `pr-nd` would blame the rain gauges for days that were
@@ -4778,9 +4756,7 @@ function precipViewModel() {
   // it is stored.
   const win = lanukManifestInfo && lanukManifestInfo.window && lanukManifestInfo.window.rain;
   let first = win && win.from ? rainDayNum(win.from) : edge;
-  for (const y of Object.keys(p.years)) first = Math.max(first, Math.min(first, Date.UTC(Number(y), 0, 1) / 864e5));
   if (!win || !win.from) {
-    first = edge;
     for (const y of Object.keys(p.years)) first = Math.min(first, Date.UTC(Number(y), 0, 1) / 864e5);
   }
   const { cols, step, days, sumMm, maxCol } = rainBars({ at, edge, first, preset });
@@ -4937,13 +4913,7 @@ function precipBarChart(cols, opts) {
   if (level) {
     const span = Math.max(level.hi - level.lo, 1);
     const Y = v => RH + GAP + (1 - (v - level.lo) / span) * (LH - 4) + 2;
-    const runs = [];
-    for (let i = 0, cur = null; i < n; i++) {
-      if (opts.lvl[i] == null) { cur = null; continue; }
-      if (!cur) runs.push(cur = []);
-      cur.push(i);
-    }
-    for (const run of runs) {
+    for (const run of columnRuns(n, i => opts.lvl[i] != null)) {
       const pts = run.map(i => `${(i * cw + cw / 2).toFixed(1)},${Y(opts.lvl[i]).toFixed(1)}`);
       if (pts.length === 1) pts.push(pts[0]);
       parts.push(`<polyline class="pr-level" points="${pts.join(' ')}"/>`);
@@ -5232,11 +5202,7 @@ function tempViewModel() {
   if (!Number.isFinite(edge)) return { empty: true, reason: T.tempNoStation, label: preset.label };
 
   const meta = t.meta || {};
-  const at = (arr, d) => {
-    const { y, i } = rainSlot(d);
-    const s = t.years[y];
-    return s && Array.isArray(s[arr]) ? s[arr][i] : undefined;
-  };
+  const at = shardDay(t.years);
   // `acc` is the source's own aggregation accuracy in percent, sparse: only the
   // days below 100 are written, keyed by the day index of the arrays beside it.
   const accAt = d => {
@@ -5335,15 +5301,8 @@ function renderTemp(t) {
   const Y = v => 2 + (1 - (v - y0) / span) * (H - 4);
   const X = i => i * cw + cw / 2;
   const parts = [];
-  // a run is a stretch of columns that all carry a mean: the band and the line
-  // break together, so neither is ever drawn across a silence
-  const runs = [];
-  for (let i = 0, cur = null; i < n; i++) {
-    if (t.cols[i].mean == null) { cur = null; continue; }
-    if (!cur) runs.push(cur = []);
-    cur.push(i);
-  }
-  for (const run of runs) {
+  // runs of columns with a mean: the band and the line break together
+  for (const run of columnRuns(n, i => t.cols[i].mean != null)) {
     if (t.hasBand) {
       const top = run.map(i => `${X(i).toFixed(1)},${Y(t.cols[i].hi).toFixed(1)}`);
       const bot = run.map(i => `${X(i).toFixed(1)},${Y(t.cols[i].lo).toFixed(1)}`).reverse();
@@ -5546,7 +5505,7 @@ function renderStation(vm) {
   const u = vm.history.empty ? null : vm.history.insight;
   const readout = u
     ? `<section class="p-block readout"><p class="say">${insightSentence(u, vm.value)}</p>` +
-      `<p class="terse">${esc(unusualText(u, false))}</p></section>`
+      `<p class="terse">${esc(unusualText(u))}</p></section>`
     : '';
   // rain first, then what it did: the reader has just been told what the level
   // is doing, and PRECIPITATION is the only block on the plate that answers why
@@ -5600,7 +5559,7 @@ function riverViewModel(stations) {
     gauges: stations.length,
     // a mirrored water (LANUK) has neither a live reading nor an elevation:
     // the subtitle must not promise either
-    mirrored: !!(state.feed && !state.feed.live),
+    mirrored: feedIsMirrored(),
     kmMin, kmMax, kmSpan, lowKmDown,
     eMin, eMax: eMin + eSpan,
     pts,
@@ -5744,10 +5703,9 @@ function renderRiverChart(vm) {
   return `<div class="plot-wrap">${yAxis}${svg}</div>${xAxis}`;
 }
 
-// A mirrored water is a LANUK one: no live feed, and the only kind the NRW
-// topology file knows. `state.feed` is the loader's own word for it, which is
-// why riverViewModel copies it into vm.mirrored rather than deriving it twice.
-function riverIsMirrored() { return !!(state.feed && !state.feed.live); }
+// A mirrored gauge or water is a LANUK one: no live feed (and the only kind the
+// NRW topology file knows). `state.feed` is the loader's own word for it.
+function feedIsMirrored() { return !!(state.feed && !state.feed.live); }
 
 // One tab row for all three river sub-views, so a chip can never exist on the
 // profile and be missing from the wave. The `net` chip is offered only where a
@@ -6021,18 +5979,14 @@ function unusualStats(st, cm, monthIdx, unit = gaugeUnit()) {
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 // terminal-style one-liner, e.g. "342 cm · 91st pct of 26y · AUG mean 268 (+1.4σ)".
-// Compact drops the level — the big digits two blocks up already say it — and the
-// spelled-out "mean", which is what makes the full line overflow 44 columns.
-function unusualText(u, compact) {
+function unusualText(u) {
   if (!u) return '';
   const rank = `${ordinal(u.pct)} pct of ${u.years}y`;
   const lvl = levelWithUnit(u.cm, u.unit);
-  if (u.climMean == null) return compact ? rank : `${lvl} · ${rank}`;
+  if (u.climMean == null) return `${lvl} · ${rank}`;
   const sig = `${u.z >= 0 ? '+' : ''}${u.z.toFixed(1)}σ`;
   const mean = fmtLevel(u.climMean, u.unit);
-  return compact
-    ? `${rank} · ${MONTH_ABBR[u.month]} ⌀${mean} ${sig}`
-    : `${lvl} · ${rank} · ${MONTH_ABBR[u.month]} mean ${mean} (${sig})`;
+  return `${lvl} · ${rank} · ${MONTH_ABBR[u.month]} mean ${mean} (${sig})`;
 }
 
 // the live reading judged against this station's own archive, or null when there
@@ -6063,7 +6017,7 @@ function yearsViewModel() {
   const st = histStats();
   const vm = { kind: 'years', station, mode: histMode, summary: screenSummary(),
     // a mirrored source has no live feed, and this foot says so like every other plate's
-    source: `${archiveSource()} daily archive · unvalidated raw data${state.feed && !state.feed.live ? ` · ${T.noLiveFeed}` : ''}`, thin: false };
+    source: `${archiveSource()} daily archive · unvalidated raw data${feedIsMirrored() ? ` · ${T.noLiveFeed}` : ''}`, thin: false };
   if (st.daily.length < HIST_MIN_DAYS) {
     vm.thin = true;
     // 'rest-only' means the same thing here as 'none': there is no multi-year
@@ -6397,7 +6351,7 @@ function foldYearsIntoWindow(years, vals, day0) {
 // export lag as empty columns nobody can fill.
 function waveRightEdge() {
   const clock = epochDay(Date.now());
-  if (!(state.feed && !state.feed.live)) return clock;
+  if (!(feedIsMirrored())) return clock;
   const w = (lanukManifestInfo && lanukManifestInfo.window) || null;
   const edge = (w && w.gauges && w.gauges.to) || (lanukManifestInfo && lanukManifestInfo.sourceExportAt) || null;
   // the day LABEL, not the instant: a gauge day is stamped T00:00+01:00, whose
@@ -6487,7 +6441,7 @@ async function loadWave() {
     const cut = cropWaveWindow(rows, WAVE_FETCH_DAYS);
     if (cut) for (const r of rows) r.vals = r.vals.slice(cut);
     let nDays = WAVE_FETCH_DAYS - cut;
-    const tail = state.feed && !state.feed.live ? cropWaveTail(rows, nDays) : 0;
+    const tail = feedIsMirrored() ? cropWaveTail(rows, nDays) : 0;
     if (tail) { for (const r of rows) r.vals = r.vals.slice(0, nDays - tail); nDays -= tail; }
     waveData = { river: forRiver, rows, day0: day0 + cut, nDays, shown: rows.length, total: cands.length };
   } catch (e) {
@@ -6532,7 +6486,7 @@ function waveViewModel(w) {
     from: isoDay(dayAt(0)), to: isoDay(dayAt(days - 1)),
     shown: w.shown, total: w.total,
     summary: screenSummary(),
-    source: state.feed && !state.feed.live
+    source: feedIsMirrored()
       ? `${archiveSource()} daily archive · ${T.noLiveFeed}`
       : `${archiveSource()} daily archive + the live API for the newest days`,
   };
@@ -6542,7 +6496,7 @@ function renderWave(vm) {
   const vh = `<p class="vh">${esc(vm.summary)}</p>`;
   const head = `<header class="p-head"><h1>${esc(waterLabel(vm.river))} · ${esc(T.waveTitle)}</h1>` +
     `<p class="p-sub">${esc(T.waveSub)}</p></header>`;
-  const tabs = riverTabs('wave', riverIsMirrored());
+  const tabs = riverTabs('wave', feedIsMirrored());
   // a label sits over the CENTRE of its day column, so it lands on the cell it
   // names rather than on the grid's outer edge
   const cols = vm.months.map(m =>
@@ -6925,7 +6879,7 @@ function renderNetChart(vm) {
 
 function renderNet(vm) {
   const vh = `<p class="vh">${esc(vm.summary)}</p>`;
-  const tabs = riverTabs('net', riverIsMirrored());
+  const tabs = riverTabs('net', feedIsMirrored());
   // an empty net view is still a PLATE: it says what it is, why there is
   // nothing to draw, and the foot below it still names source and age
   if (vm.empty) {
@@ -7152,11 +7106,7 @@ function rainGaugeViewModel() {
         reason: `${T.rainGaugeYearMissing} ${y}` };
     }
   }
-  const at = (arr, d) => {
-    const { y, i } = rainSlot(d);
-    const s = g.years[y];
-    return s && Array.isArray(s[arr]) ? s[arr][i] : undefined;
-  };
+  const at = shardDay(g.years);
   const { cols, step, days, sumMm, maxCol } = rainBars({ at, edge, first, preset });
   const usedBy = g.usedBy == null ? null : rainUsedByViewModel(g.usedBy);
   return {
@@ -7702,7 +7652,7 @@ function risingSetDays(n, push = true) {
   if (!RISING_LOOKBACKS.includes(n) || n === risingDays) return;
   risingDays = n;
   if (push) history.replaceState(null, '', risingQuery());
-  applyRisingChrome();
+  applyChrome('rising');
   state.rising = null;
   scheduleRender();
   setScreenAria();
@@ -7918,35 +7868,46 @@ function totalMonthBars(overview, top, year) {
   });
 }
 
-// MONTH level: one bar per day, from the year shard's daily sums
-function totalDayBars(shard, top, year, month) {
+// one entry per day of a month; `value(d)` fills the bar for day-of-year `d`
+function monthDayBars(year, month, value) {
   const start = monthDoy(year, month), end = monthDoy(year, month + 1);
   const bars = [];
   for (let d = start; d < end; d++) {
     const day = d - start + 1;
-    const fold = totalFold(top, add => {
-      for (const [name, rv] of Object.entries(shard.rivers)) {
-        if (rv.v[d] != null) add(name, rv.v[d]);
-      }
-    });
-    bars.push({ key: day, label: String(day), cmd: `cmd:td:${year}:${month}:${day}`, ...fold });
+    bars.push({ key: day, label: String(day), cmd: `cmd:td:${year}:${month}:${day}`, ...value(d) });
   }
   return bars;
 }
 
-// DAY level: the full ranked list — every river that reported, not just bands
-function totalDayBreakdown(shard, year, month, day) {
+// every river's entry for one day, ranked: `vk`/`nk` name the shard's value and
+// gauge-count series
+function dayRanking(shard, year, month, day, vk, nk) {
   const d = monthDoy(year, month) + day - 1;
   const rows = [];
-  let total = 0, gauges = 0;
+  let total = 0, count = 0;
   for (const [name, rv] of Object.entries(shard.rivers)) {
-    if (rv.v[d] == null) continue;
-    rows.push({ name, v: rv.v[d], n: rv.n[d] || 0 });
-    total += rv.v[d]; gauges += rv.n[d] || 0;
+    if (!rv[vk] || rv[vk][d] == null) continue;
+    rows.push({ name, v: rv[vk][d], n: rv[nk][d] || 0 });
+    total += rv[vk][d]; count += rv[nk][d] || 0;
   }
   rows.sort((a, b) => b.v - a.v || a.name.localeCompare(b.name));
-  return { total, gauges, rows,
+  return { total, count, rows,
     provisional: shard.provisionalFrom != null && d >= shard.provisionalFrom };
+}
+
+// MONTH level: one bar per day, from the year shard's daily sums
+function totalDayBars(shard, top, year, month) {
+  return monthDayBars(year, month, d => totalFold(top, add => {
+    for (const [name, rv] of Object.entries(shard.rivers)) {
+      if (rv.v[d] != null) add(name, rv.v[d]);
+    }
+  }));
+}
+
+// DAY level: the full ranked list — every river that reported, not just bands
+function totalDayBreakdown(shard, year, month, day) {
+  const { count, ...list } = dayRanking(shard, year, month, day, 'v', 'n');
+  return { ...list, gauges: count };
 }
 
 // ---------- diff metric (?total&diff: paired day-over-day change) ----------
@@ -7993,32 +7954,19 @@ function totalDiffMonthBars(overview, year) {
 
 // MONTH level: paired daily deltas from the year shard
 function totalDiffDayBars(shard, year, month) {
-  const start = monthDoy(year, month), end = monthDoy(year, month + 1);
-  const bars = [];
-  for (let d = start; d < end; d++) {
+  return monthDayBars(year, month, d => {
     let v = 0, any = false;
     for (const rv of Object.values(shard.rivers)) {
       if (rv.dv && rv.dv[d] != null) { v += rv.dv[d]; any = true; }
     }
-    const day = d - start + 1;
-    bars.push({ key: day, label: String(day), cmd: `cmd:td:${year}:${month}:${day}`, v: any ? v : null });
-  }
-  return bars;
+    return { v: any ? v : null };
+  });
 }
 
 // DAY level: every river ranked by its net change, risers first
 function totalDiffDayBreakdown(shard, year, month, day) {
-  const d = monthDoy(year, month) + day - 1;
-  const rows = [];
-  let total = 0, pairs = 0;
-  for (const [name, rv] of Object.entries(shard.rivers)) {
-    if (!rv.dv || rv.dv[d] == null) continue;
-    rows.push({ name, v: rv.dv[d], n: rv.dn[d] || 0 });
-    total += rv.dv[d]; pairs += rv.dn[d] || 0;
-  }
-  rows.sort((a, b) => b.v - a.v || a.name.localeCompare(b.name));
-  return { total, pairs, rows,
-    provisional: shard.provisionalFrom != null && d >= shard.provisionalFrom };
+  const { count, ...list } = dayRanking(shard, year, month, day, 'dv', 'dn');
+  return { ...list, pairs: count };
 }
 
 // assemble the view once per zoom/data/width change, not once per repaint
@@ -8128,8 +8076,8 @@ function totalPlateModel() {
   };
   if (view.level === 'missing') return vm;
   vm.bands = (view.top || []).map((name, i) => ({
-    name, i, glyph: TOTAL_BAND_GLYPH[i], pattern: TOTAL_BAND_PATTERN[i],
-  })).concat([{ name: 'OTHER', i: TOTAL_TOP_K, glyph: '·', pattern: 'none' }]);
+    name, glyph: TOTAL_BAND_GLYPH[i], pattern: TOTAL_BAND_PATTERN[i],
+  })).concat([{ name: 'OTHER', glyph: '·', pattern: 'none' }]);
   if (view.level === 'day') {
     const b = view.breakdown;
     vm.breakdown = {
@@ -8367,7 +8315,7 @@ async function loadTotalYear(y) {
 function totalSetZoom(y, m, d) {
   totalYear = y; totalMonth = m; totalDay = d;
   history.pushState(null, '', totalQuery());
-  applyTotalChrome();
+  applyChrome('total');
   scheduleRender();
   setScreenAria();
 }
@@ -8384,7 +8332,7 @@ function totalSetDiff(on) {
   if (on === totalDiff) return;
   totalDiff = on;
   history.replaceState(null, '', totalQuery());
-  applyTotalChrome();
+  applyChrome('total');
   scheduleRender();
   setScreenAria();
 }
@@ -8407,8 +8355,8 @@ function setView(v, push = true) {
   const href = viewHref(v);
   viewMode = v;
   if (push) history.pushState(null, '', href);
-  if (mode === 'river') applyRiverChrome();
-  else if (mode === 'rivers') applyRiversChrome();
+  if (mode === 'river') applyChrome('river');
+  else if (mode === 'rivers') applyChrome('rivers');
   else applyStationChrome();
   if (v === 'years') ensureHistoryCoverage(null); // pull the multi-year WSV archive
   if (v === 'wave') loadWave();
@@ -8557,7 +8505,7 @@ function switchRiver(name, push = true) {
   netData = null;  // and so is the network — leaving it showed the Erft under a SIEG crumb
 
   if (push) history[push === 'replace' ? 'replaceState' : 'pushState'](null, '', '?river=' + encodeURIComponent(next) + viewSuffix());
-  applyRiverChrome();
+  applyChrome('river');
   applyModeChrome();
   setScreenAria();
   crossFade();
@@ -8578,20 +8526,20 @@ function switchRiver(name, push = true) {
 // Only what is in this table differs. `again` marks the modes whose URL carries plate state (zoom,
 // window) that a popstate can move while the mode stays the same.
 const GLOBAL_MODES = {
-  rivers: { chrome: applyRiversChrome, query: () => '?rivers',
+  rivers: { query: () => '?rivers',
             enter: () => loadStationList() }, // no-op when the cache is warm; fills the map when it isn't
-  rising: { chrome: applyRisingChrome, query: risingQuery,
+  rising: { query: risingQuery,
             reset: () => { state.rising = null; }, // re-entering refetches — the board is a point-in-time diff
             // the daily baseline itself doesn't move, but the live half of the diff (and
             // the "vs snapshot X.Xh ago" header) does — same 5-min cadence as every other mode
             enter: () => { loadRising(); refreshTimer = setInterval(loadRising, REFRESH_MS); } },
-  total: { chrome: applyTotalChrome, query: totalQuery, again: true,
+  total: { query: totalQuery, again: true,
            enter: loadTotal }, // no refresh interval: the aggregate moves once a day at most
   // ONE entry for two plates: the basin board (?rain) and one rain gauge's own
   // page (?rain=<no>). They share the mode, the window chip and the chrome —
   // only the loader and the drawing differ, so a second GLOBAL_MODES entry
   // would be two copies of the same twenty lines.
-  rain: { chrome: applyRainChrome, query: rainQuery, again: true,
+  rain: { query: rainQuery, again: true,
           enter: () => (rainGaugeNo ? loadRainGauge() : loadRain()) }, // no refresh interval: a daily export has nothing to poll for
 };
 
@@ -8600,7 +8548,7 @@ function switchGlobalMode(name, push = true) {
   dismissHelp();
   dismissSuggest();
   if (mode === name) {
-    if (m.again) { m.chrome(); scheduleRender(); setScreenAria(); } // only the plate state moved (popstate)
+    if (m.again) { applyChrome(name); scheduleRender(); setScreenAria(); } // only the plate state moved (popstate)
     return;
   }
 
@@ -8616,7 +8564,7 @@ function switchGlobalMode(name, push = true) {
   netData = null;
 
   if (push) history[push === 'replace' ? 'replaceState' : 'pushState'](null, '', m.query());
-  m.chrome();
+  applyChrome(name);
   applyModeChrome();
   setScreenAria();
   crossFade();
@@ -8717,7 +8665,7 @@ async function loadRainGauge() {
     // gauges exist in only one of them — so a registry entry without a window
     // is a FINDING, exactly as the 8 WT-only gauges are. It costs no request.
     state.rainGauge = { no, entry, reason: T.rainGaugeNoSeries };
-    applyRainChrome();
+    applyChrome('rain');
     scheduleRender();
     setScreenAria();
     return;
@@ -8741,7 +8689,7 @@ async function loadRainGauge() {
   // the chrome was dressed before the index existed, so the tab title and the
   // permalink text still say the NUMBER: re-dress them now that the gauge has a
   // name (measured in the browser 2026-09-10 — "PEGEL://RAIN · 51141131")
-  applyRainChrome();
+  applyChrome('rain');
   scheduleRender();
   setScreenAria();
 }
@@ -8765,7 +8713,7 @@ function switchRainGauge(no, push = true) {
   rainGaugeNo = next;
   state.rainGauge = null;
   if (push) history.pushState(null, '', rainQuery());
-  applyRainChrome();
+  applyChrome('rain');
   crossFade();
   setScreenAria();
   GLOBAL_MODES.rain.enter();
@@ -8777,7 +8725,7 @@ function rainSetDays(n) {
   // pushState, not replace: the window IS the view here, and going back from
   // 90D has to land on 30D rather than leave the mode
   history.pushState(null, '', rainQuery());
-  applyRainChrome();
+  applyChrome('rain');
   scheduleRender();
   setScreenAria();
 }
@@ -8903,23 +8851,26 @@ function runCommand(raw) {
 // substring search over stations and rivers, umlaut-folded — the prompt should
 // find "MAGDEBURG-STROMBRÜCKE" when someone types the town, not feed the typed
 // fragment to the API and serve an error. startsWith matches rank first.
+// the `items` whose name matches the folded query `q`: prefix hits before
+// substring hits, each group A→Z
+function rankByName(q, items, nameOf = x => x) {
+  const starts = [], contains = [];
+  for (const item of items) {
+    const r = foldRank(q, nameOf(item));
+    if (r === 2) starts.push(item);
+    else if (r === 1) contains.push(item);
+  }
+  const byName = (a, b) => nameOf(a).localeCompare(nameOf(b));
+  return [...starts.sort(byName), ...contains.sort(byName)];
+}
+
 function findMatches(raw) {
   const q = foldPair(raw);
   if (!q[0]) return [];
-  const starts = [], contains = [];
-  for (const name of knownStations) {
-    const r = foldRank(q, name);
-    if (r === 2) starts.push({ name, river: false });
-    else if (r === 1) contains.push({ name, river: false });
-  }
-  for (const name of knownWaters) {
-    const r = foldRank(q, name);
-    if (r === 2) starts.push({ name, river: true });
-    else if (r === 1) contains.push({ name, river: true });
-  }
-  starts.sort((a, b) => a.name.localeCompare(b.name));
-  contains.sort((a, b) => a.name.localeCompare(b.name));
-  return [...starts, ...contains];
+  return rankByName(q, [
+    ...Array.from(knownStations, name => ({ name, river: false })),
+    ...Array.from(knownWaters, name => ({ name, river: true })),
+  ], m => m.name);
 }
 
 function dismissSuggest() {
@@ -9033,14 +8984,7 @@ const AC_MAX = 8;
 function matchNames(raw, names, metaFor) {
   const q = foldPair(raw);
   if (!q[0]) return [];
-  const starts = [], contains = [];
-  for (const name of names) {
-    const r = foldRank(q, name);
-    if (r === 2) starts.push(name);
-    else if (r === 1) contains.push(name);
-  }
-  const byName = (a, b) => a.localeCompare(b);
-  return [...starts.sort(byName), ...contains.sort(byName)].slice(0, AC_MAX)
+  return rankByName(q, names).slice(0, AC_MAX)
     .map(name => ({ name, meta: metaFor(name) }));
 }
 const stationLabel = name => {
@@ -9166,7 +9110,7 @@ document.addEventListener('click', e => {
   if (!el) return;
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
   e.preventDefault();
-  navTo(el.dataset.nav);
+  actOnGridTarget(el.dataset.nav);
   const dlg = el.closest('dialog');
   if (dlg && dlg.open) dlg.close(); // picking a finder row lands you there
 });
@@ -9376,7 +9320,7 @@ let lanukManifestInfo = null;  // { generated, sourceExportAt, license, window }
 let lanukPrecipIndex = null;   // manifest.precip: <no> -> { n, up, series, why? }
 let lanukTempIndex = null;     // manifest.temp: <no> -> { n, w, b, la, lo, from, to, days } | { empty: true }
 // lanukRainIndex is declared with the ?rain routing near the top of this script,
-// NOT here: applyRainChrome runs at boot, before this block is evaluated, and a
+// NOT here: applyChrome('rain') runs at boot, before this block is evaluated, and a
 // `let` down here is in its temporal dead zone — booting straight into
 // ?rain=<no> threw a ReferenceError out of the tab title.
 let lanukPrecipEdge = null;    // manifest.coverage.precip.lastRainDay: the right edge every rain plate hangs on
@@ -9503,10 +9447,9 @@ async function fetchStationList() {
   try {
     const all = await getJson(`${API}/stations.json`, undefined, { timeout: FETCH_TIMEOUT_LONG_MS });
     const byName = new Map();
-    const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
     for (const s of all) {
       const key = s.shortname.toUpperCase();
-      if (!byName.has(key)) byName.set(key, { n: s.shortname, w: (s.water && s.water.shortname) || '', km: num(s.km), la: num(s.latitude), lo: num(s.longitude) });
+      if (!byName.has(key)) byName.set(key, { n: s.shortname, w: (s.water && s.water.shortname) || '', km: numOrNull(s.km), la: numOrNull(s.latitude), lo: numOrNull(s.longitude) });
     }
     const list = [...byName.values()].sort((a, b) => a.n.localeCompare(b.n));
     localStorage.setItem(STATIONS_CACHE, JSON.stringify({ v: STATIONS_CACHE_V, t: Date.now(), list }));
@@ -9706,7 +9649,7 @@ finderInput.addEventListener('keydown', e => {
   if (e.key === 'Enter') {
     e.preventDefault();
     if (finderIndex >= 0 && rows[finderIndex]) rows[finderIndex].click();
-    else if (rows[0].dataset.nav) { navTo(rows[0].dataset.nav); finder.close(); }
+    else if (rows[0].dataset.nav) { actOnGridTarget(rows[0].dataset.nav); finder.close(); }
     return;
   }
   e.preventDefault();
@@ -9857,7 +9800,7 @@ async function loadRepoArchive() {
 async function ensureHistoryCoverage(days) {
   if (!days) return loadRepoArchive(); // ALL: offer everything the repo has
   if (days > API_MAX_DAYS) return loadRepoArchive(); // beyond the API's 30-day reach
-  if (state.feed && !state.feed.live) return loadRepoArchive(); // no live API to ask: the mirror is all there is
+  if (feedIsMirrored()) return loadRepoArchive(); // no live API to ask: the mirror is all there is
   const forStation = station;
   const cutoff = Date.now() - days * 864e5;
   // Reaching far enough back is not the same as being complete. Judging by the
@@ -10062,17 +10005,13 @@ function buildReportBody(note) {
   return composeReportBody(buildReportSections(note));
 }
 
-function reportGithubBase() {
-  return 'https://github.com/bmmmm/pegel-visual/issues/new';
-}
-
 // the GitHub route needs the whole URL (base + title + body, all percent-encoded)
 // to stay under the practical browser/server limit; trims by dropping whole
 // optional sections (largest text first) rather than truncating any value
 function buildReportUrl(note) {
   const title = reportTitle();
   const sections = buildReportSections(note);
-  const urlFor = secs => `${reportGithubBase()}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(composeReportBody(secs))}`;
+  const urlFor = secs => `https://github.com/bmmmm/pegel-visual/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(composeReportBody(secs))}`;
   let url = urlFor(sections);
   const droppable = sections.filter(s => !s.required).sort((a, b) => b.text.length - a.text.length);
   for (const victim of droppable) {
@@ -10230,7 +10169,7 @@ function render() {
     // crumb whose profile view shows PEGELONLINE's whole fleet — two fleets
     // under one name. The chip is already withheld there; a hand-typed
     // ?view=net falls back to the profile instead of half-answering.
-    if (viewMode === 'net' && !riverIsMirrored()) viewMode = 'live';
+    if (viewMode === 'net' && !feedIsMirrored()) viewMode = 'live';
     if (viewMode === 'net') {
       if (netData && netData.error) return setScreenError(`${T.netFailed} ${state.river}: ${netData.error}`);
       if (!netData || netData.loading) {
@@ -10320,31 +10259,14 @@ updateLocalBar();
 // live API's 404 in loadData, a river through its fallback, the finder and
 // the map through loadStationList — and the merge waits for the WSV names on
 // every one of those paths (lanukIndex)
-if (mode === 'rivers') {
+if (GLOBAL_MODES[mode]) {
   applyModeChrome();
   stationInput.value = '';
   setScreenAria();
-  loadStationList(); // the map is the station list, aggregated — nothing else to fetch
-} else if (mode === 'rising') {
-  applyModeChrome();
-  stationInput.value = '';
-  setScreenAria();
-  loadRising();
-  refreshTimer = setInterval(loadRising, REFRESH_MS); // the live half of the diff still polls
-} else if (mode === 'total') {
-  applyModeChrome();
-  stationInput.value = '';
-  setScreenAria();
-  loadTotal(); // no refresh interval — the aggregate moves once a day at most
-} else if (mode === 'rain') {
-  applyModeChrome();
-  stationInput.value = '';
-  setScreenAria();
-  GLOBAL_MODES.rain.enter(); // the board, or one gauge's page — no refresh interval either way
-
+  GLOBAL_MODES[mode].enter();
 } else if (mode === 'river') {
   state.river = new URLSearchParams(location.search).get('river').toUpperCase();
-  applyRiverChrome();
+  applyChrome('river');
   applyModeChrome();
   riverInput.value = state.river;
   stationInput.value = ''; // booting straight into river mode: no station selected

@@ -2123,7 +2123,7 @@ test('unusualStats: null without an archive, without a reading, or below the noi
   const noClim = app.run(`unusualStats(${JSON.stringify(fakeStats(100))}, 50, 7)`);
   assert.equal(noClim.climMean, null);
   assert.equal(noClim.z, null);
-  assert.equal(app.run(`unusualText(${JSON.stringify(noClim)}, false)`), '50 cm · 50th pct of 26y');
+  assert.equal(app.run(`unusualText(${JSON.stringify(noClim)})`), '50 cm · 50th pct of 26y');
 });
 
 test('unusualStats: σ distance, incl. the sd floor that keeps tiny samples sane', () => {
@@ -2139,20 +2139,14 @@ test('unusualStats: σ distance, incl. the sd floor that keeps tiny samples sane
   assert.equal(app.run(`unusualStats(${st(50)}, 218, 7)`).z.toFixed(1), '-1.0', 'below the mean goes negative');
 });
 
-test('unusualText: terminal one-liner, compact variant fits 44 columns', () => {
+test('unusualText: terminal one-liner', () => {
   const app = loadApp();
   const u = { cm: 342, pct: 91, years: 26, month: 7, climMean: 268, z: 1.42 };
-  assert.equal(app.run(`unusualText(${JSON.stringify(u)}, false)`),
+  assert.equal(app.run(`unusualText(${JSON.stringify(u)})`),
     '342 cm · 91st pct of 26y · AUG mean 268 (+1.4σ)');
-  const compact = app.run(`unusualText(${JSON.stringify(u)}, true)`);
-  assert.equal(compact, '91st pct of 26y · AUG ⌀268 +1.4σ');
-  assert.ok(compact.length <= 44, `compact line fits the 44-column grid (${compact.length})`);
-  // widest plausible numbers must still fit the compact grid
-  const wide = app.run(`unusualText(${JSON.stringify({ cm: 1234, pct: 100, years: 26, month: 11, climMean: -100, z: -12.34 })}, true)`);
-  assert.ok(wide.length <= 44, `worst case still fits (${wide.length}): "${wide}"`);
-  assert.equal(app.run('unusualText(null, false)'), '');
+  assert.equal(app.run('unusualText(null)'), '');
   // ordinals: the 11/12/13 exception and the plain cases
-  const pctText = p => app.run(`unusualText(${JSON.stringify({ ...u, pct: p })}, true)`).split(' ')[0];
+  const pctText = p => app.run(`unusualText(${JSON.stringify({ ...u, pct: p })})`).split(' · ')[1].split(' ')[0];
   assert.deepEqual([0, 1, 2, 3, 4, 11, 12, 13, 21, 42, 100].map(pctText),
     ['0th', '1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '42nd', '100th']);
 });
@@ -2194,7 +2188,7 @@ test('the insight sentence: spelled out for everyone, terse line kept for the fl
   assert.ok(!/pct|sigma|\bσ\b/.test(say), 'no unexplained abbreviations in the spoken line');
 
   // the terse mono line survives underneath it, unchanged, for people who read it fluently
-  const terse = app.run('unusualText(unusualNow(), false)');
+  const terse = app.run('unusualText(unusualNow())');
   assert.match(terse, /^342 cm · \d+(st|nd|rd|th) pct of 3y · JUL mean \d+ \([+-][\d.]+σ\)$/,
     `terse line unchanged: "${terse}"`);
 
@@ -2612,7 +2606,7 @@ test('applyModeChrome: marks the active nav item, footer label matches the mode'
   assert.equal(river.el('footer-perma-label').textContent, 'river link:');
 });
 
-test('applyTotalChrome: the tab title carries the zoom scope, so history entries differ', () => {
+test('total chrome: the tab title carries the zoom scope, so history entries differ', () => {
   const app = loadApp({ search: '?total' });
   const all = app.document.title;
   app.run('totalSetZoom(2024, null, null)');
@@ -2629,7 +2623,7 @@ test('applyTotalChrome: the tab title carries the zoom scope, so history entries
 });
 
 test('boot: a deep link straight into a ?total month/day zoom titles the tab without crashing', () => {
-  // applyTotalChrome runs at boot, before `state` (and originally MONTH_ABBR) exist —
+  // the total chrome runs at boot, before `state` (and originally MONTH_ABBR) exist —
   // a direct ?total&y=…&m=… / &d=… link used to be the only way to reach that code
   // path with totalMonth already set, so it is the one that would have caught the TDZ
   assert.equal(loadApp({ search: '?total&y=2024&m=5' }).document.title, 'PEGEL://TOTAL · MAY 2024');
@@ -3550,11 +3544,11 @@ test('navHref: the click-target grammar maps to honest hrefs', () => {
   assert.ok(!a.includes('<'), 'hostile names never reach markup unescaped');
 });
 
-test('navTo: routes through the same switches as the grid layer', () => {
+test('actOnGridTarget: routes through the same switches as the grid layer', () => {
   const app = loadApp();
-  app.run(`navTo('river:RHEIN')`);
+  app.run(`actOnGridTarget('river:RHEIN')`);
   assert.equal(app.run('mode'), 'river');
-  app.run(`navTo('rising')`);
+  app.run(`actOnGridTarget('rising')`);
   assert.equal(app.run('mode'), 'rising');
 });
 
@@ -3574,9 +3568,9 @@ test('navHref: the global views are URL targets too', () => {
   const app = loadApp();
   assert.equal(app.run(`navHref('rivers')`), '?rivers');
   assert.equal(app.run(`navHref('total')`), '?total');
-  app.run(`navTo('total')`);
+  app.run(`actOnGridTarget('total')`);
   assert.equal(app.run('mode'), 'total');
-  app.run(`navTo('rivers')`);
+  app.run(`actOnGridTarget('rivers')`);
   assert.equal(app.run('mode'), 'rivers');
 });
 
@@ -4076,7 +4070,7 @@ test('a metre gauge stays in metres once the archive is deep enough to judge it'
     histFocus = { y: 2025, m: 6 };
     const yvm = yearsViewModel();
     const yhtml = renderYears(yvm);
-    return { u, terse: unusualText(u, false), compact: unusualText(u, true), say: insightSentence(u, 56.54),
+    return { u, terse: unusualText(u), say: insightSentence(u, 56.54),
       html, yhtml, sd: st.clim[6].sd, lo: st.lo, hi: st.hi, readout: yvm.readout,
       bins: new Set(yvm.rows.flatMap(r => r.cells.map(c => c.bin)).filter(b => b >= 0)).size,
       minMax: { min: vm.history.series.min, max: vm.history.series.max } };
@@ -4086,7 +4080,6 @@ test('a metre gauge stays in metres once the archive is deep enough to judge it'
   assert.equal(out.u.cm, 56.54, 'the level keeps its hundredths, it is not rounded to a whole metre');
   assert.match(out.terse, /^56\.54 m\+NN · \d+(st|nd|rd|th) pct of 3y · JUL mean 56\.\d\d \([+-][\d.]+σ\)$/,
     `the terse line prints the gauge's unit: "${out.terse}"`);
-  assert.match(out.compact, /⌀56\.\d\d /, `so does the compact one: "${out.compact}"`);
   assert.ok(!/ cm\b/.test(out.terse) && !/ cm\b/.test(out.say), 'nothing on the readout says cm');
   // the July mean of the fixture is ~56.20; the anomaly is 0.34 m, which a
   // mean rounded to "56" would have stretched to 0.54
@@ -5650,7 +5643,7 @@ test('PRECIPITATION: every member row links to the gauge its rain is routed to',
   // …and the target is one this app can actually reach. Until 2026-09-10 every
   // such link resolved to the literal "LANUK-2729100000100", a station nobody
   // has, and landed on the did-you-mean screen.
-  app.run(`station = 'BONN'; navTo('lanuk-2729100000100')`);
+  app.run(`station = 'BONN'; actOnGridTarget('lanuk-2729100000100')`);
   assert.equal(app.run('station'), 'MENDEN_1', 'clicking it lands on the gauge');
   assert.equal(app.run('stationId()'), 'lanuk-2729100000100', 'with the id its loader fetches by');
 });
@@ -5850,7 +5843,7 @@ test('?rain=<no>: the member list is the way in, and Back is the way out', async
   const row = setRowAtKm(html, '3.13');
   assert.match(row, /<a class="name" href="\?rain=51089370" data-nav="rain-51089370">/,
     'the member name is the link to its own page');
-  app.run(`navTo('rain-51089370')`);
+  app.run(`actOnGridTarget('rain-51089370')`);
   assert.equal(app.run('mode'), 'rain', 'clicking it leaves the station');
   assert.equal(app.run('rainGaugeNo'), '51089370');
   // the switch already started the load; the reset makes the awaited one the

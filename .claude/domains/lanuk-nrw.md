@@ -289,7 +289,7 @@ WESEL/BRAKE precedent) — so the number is kept as a string (leading zeros) in
 `rain-<no>`, and `GLOBAL_MODES.rain.enter` dispatches `loadRain()` or
 `loadRainGauge()`. The member list on a station plate is the way in; the
 `used-by` list is the way back out. Data: `manifest.rain[no]` (`lanukRainIndex`,
-declared with the routing near the top because `applyRainChrome` runs at boot,
+declared with the routing near the top because `applyChrome('rain')` runs at boot,
 before the LANUK block — booting straight into `?rain=` threw a ReferenceError
 from the tab title) and `nrw/rain/<no>/<Y>.json` through `rainShardCache` with
 an `isRainShard` shape guard. The bars are `rainBars()` and `precipBarChart()`,
