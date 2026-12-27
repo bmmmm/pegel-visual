@@ -497,7 +497,7 @@ export function currentRunPlan() {
 
 // merge a condensed year (per-day min/max) into an existing {y,min,max}, keeping
 // the extreme per day so an overlapping refetch never drops a peak or a trough
-export function mergeYear(existing, y, data) {
+function mergeYear(existing, y, data) {
   const n = data.min.length;
   if (!existing || existing.y !== y || existing.min.length !== n) {
     return { y, min: data.min.slice(), max: data.max.slice() };

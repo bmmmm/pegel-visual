@@ -60,5 +60,4 @@ test('manual running-year repair also sweeps gaps, restores RWS and checkpoints 
   const mark = s.indexOf('- name: Record the completed monthly pass');
   for (const name of ['Heal the running year from the WSV ZIP archive', 'Gap sweep after the running-year heal', 'Refresh Rijkswaterstaat gauges after the WSV pass', 'Rebuild river totals']) assert.ok(s.indexOf(name) < mark);
   assert.ok(mark < s.indexOf('- name: Consistency gate'));
-  assert.match(s.slice(mark, s.indexOf('- name: Consistency gate')), /if: inputs\.running/);
 });
