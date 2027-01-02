@@ -14,11 +14,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from './temp-dir.mjs';
-import { PLAUSIBLE_MIN_CM as RIVER_MIN_CM, PLAUSIBLE_MAX_CM as RIVER_MAX_CM }
-  from '../scripts/build-river-totals.mjs';
 
 // pin the clock before the module reads it: CURRENT_YEAR decides which year a
-// current.json counts as in the manifest
+// current.json counts as in the manifest. Every script import has to follow it:
+// build-river-totals.mjs imports this module too, and a static import is hoisted.
 process.env.PEGEL_NOW = '2026-08-21T09:00:00Z';
 const CURRENT_YEAR = 2026;
 const {
@@ -28,6 +27,8 @@ const {
   PLAUSIBLE_MIN_CM, PLAUSIBLE_MAX_CM,
   failureVerdict, reportRunOutcome, hasLongArchive, recordArchiveEvidence,
 } = await import('../scripts/fetch-wsv-archive.mjs');
+const { PLAUSIBLE_MIN_CM: RIVER_MIN_CM, PLAUSIBLE_MAX_CM: RIVER_MAX_CM }
+  = await import('../scripts/build-river-totals.mjs');
 
 const doy = (y, m, d) => Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5);
 

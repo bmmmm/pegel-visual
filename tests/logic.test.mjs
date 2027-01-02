@@ -606,7 +606,9 @@ test('loadRepoArchive: a manifest none-entry skips archive fetches and flags the
 test('manifest seam: a REST-only gauge survives buildManifest and reaches the client as rest-only', async () => {
   const { buildManifest } = await import('../scripts/fetch-wsv-archive.mjs');
   const out = tmp('pegel-seam-');
-  const year = new Date(NOON).getUTCFullYear();
+  // the real year: the script reads its clock at module load, unpinned here
+  const year = new Date().getUTCFullYear();
+  const noon = Date.UTC(year, 0, 15, 12);
   const days = 365 + (((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0) ? 1 : 0);
 
   // Neuwied Stadt as it actually sits on the archive branch: a running year
@@ -631,7 +633,7 @@ test('manifest seam: a REST-only gauge survives buildManifest and reaches the cl
   assert.equal(entry.from, year, 'and the year range still describes what we hold');
 
   // the real manifest, unedited, straight into the client
-  const app = loadApp({ now: NOON });
+  const app = loadApp({ now: noon });
   app.run(`state.info = { uuid: 'neuwied' }`);
   app.run('globalThis.__asked = []');
   app.run(`getJson = async url => {
